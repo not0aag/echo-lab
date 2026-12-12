@@ -49,6 +49,11 @@ jobs:
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+      - name: vet and staticcheck the WebAssembly build
+        run: |
+          GOBIN="$RUNNER_TEMP/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          GOOS=js GOARCH=wasm go vet ./cmd/echo-wasm
+          GOOS=js GOARCH=wasm "$RUNNER_TEMP/bin/staticcheck" ./cmd/echo-wasm
       - name: fuzz for a while
         run: |
           go test ./geom/ -run '^$' -fuzz FuzzTriangleIntersect -fuzztime 30s
@@ -110,12 +115,15 @@ jobs:
           npm run build
           git status --porcelain dist
           test -z "$(git status --porcelain dist)"
-      - name: build echo-lab for the tests
-        run: go build -o "$RUNNER_TEMP/echo-lab" ../cmd/echo-lab
+      - name: build echo-lab and its WebAssembly build for the tests
+        run: |
+          go build -o "$RUNNER_TEMP/echo-lab" ../cmd/echo-lab
+          GOOS=js GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$RUNNER_TEMP/echo.wasm" ../cmd/echo-wasm
       - name: tests against a running server
         run: npm test
         env:
           ECHO_LAB: ${{ runner.temp }}/echo-lab
+          ECHO_WASM: ${{ runner.temp }}/echo.wasm
       - name: the README's plan view is up to date
         run: |
           node scripts/readme-image.ts
