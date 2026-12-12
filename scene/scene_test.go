@@ -183,3 +183,16 @@ func FuzzDecodeCompile(f *testing.F) {
 		}
 	})
 }
+
+func TestPointInsideBuilding(t *testing.T) {
+	s := &Scene{
+		Objects: []Object{{ID: "block", Kind: Building, Material: "concrete", Height: 10,
+			Footprint: [][2]float64{{0, 0}, {10, 0}, {10, 10}, {0, 10}}}},
+		Sources:   []Point{{ID: "in", Position: geom.V(5, 5, 1.5)}, {ID: "above", Position: geom.V(5, 5, 12)}},
+		Listeners: []Point{{ID: "out", Position: geom.V(15, 5, 1.5)}},
+	}
+	_, diags := Compile(s)
+	if len(diags) != 1 || diags[0].Object != "in" || diags[0].Severity != Warning || !strings.Contains(diags[0].Msg, "block") {
+		t.Errorf("diagnostics %v", diags)
+	}
+}

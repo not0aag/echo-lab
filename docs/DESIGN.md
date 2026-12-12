@@ -397,6 +397,59 @@ in the client.
 Shutdown cancels every job, wakes every stream through a shared channel, waits for running jobs
 to return and then lets `http.Server.Shutdown` finish. A grid notices cancellation between rows.
 
+## Importing OpenStreetMap
+
+Package `osm` reads an Overpass API response made with `out geom;`, which inlines every node's
+position into the ways and relations, so no separate node lookup is needed.
+
+### What counts as a building
+
+Closed ways tagged `building` or `building:part`, and multipolygon relations with either tag.
+A relation's outer boundary is often split over several ways; they are joined end to end, in
+either direction, until each ring closes. Rings that never close are counted and dropped.
+Inner rings, courtyards, are counted and filled in, because a scene building is one outline.
+
+OpenStreetMap's Simple 3D Buildings scheme draws a complex building twice: an outline for 2D
+maps and a set of parts for 3D. When the centre of any part falls inside an outline, the
+outline is left out, otherwise the tower would be a solid block as tall as its tallest part.
+
+### Heights
+
+| Tag | Use |
+|---|---|
+| `height`, `min_height` | Metres to the top and to the bottom; `12`, `12 m`, `40'`, `40 ft` and `12'6"` are read |
+| `building:levels` | Storeys above the ground, 3 m each, when there is no height |
+| `building:min_level` | Storeys skipped below a part, for bridges and overhangs |
+| neither | The `-height` default, and counted so the user knows how many |
+
+A height below the base is ignored rather than turning the building inside out. Roofs are
+flat at the top height. Materials come from `building:facade:material` or `building:material`
+where they name brick, concrete or stone, glass, wood or marble; anything else gets the default.
+
+### Coordinates
+
+Positions are projected onto the plane that touches the WGS84 ellipsoid at the origin: each
+point goes to Earth-centred coordinates, then onto the local east and north directions, and
+height above the ellipsoid is dropped. Over a kilometre the plane departs from the surface by
+d²/2R, under 8 cm, and distances on it differ from distances on the ground by about a part in a
+hundred million, far below how well buildings are mapped. A test checks a kilometre along the
+meridian against the meridian arc series in Snyder (1987) to a millimetre. Corners further than
+10 km from the origin are rejected, since no street study needs them and the flat plane would
+start to bend distances. The scene records the origin and `"crs": "enu"`.
+
+Coordinates are rounded to centimetres, and corners closer than 5 cm to the previous one are
+merged. Each building is then compiled on its own; one the scene compiler refuses, usually
+because its outline crosses itself, is counted and dropped so that one mapping slip does not
+stop a district loading.
+
+### Licence
+
+OpenStreetMap data is under the Open Database License 1.0. Producing a scene from it makes a
+derived database, which has to stay under the ODbL if shared, and anything shown from it needs
+"© OpenStreetMap contributors". The importer puts that notice in the scene's provenance, the
+command prints it, and the `toronto` workflow adds an attribution file to its download. Nothing
+downloaded is committed.
+
 ## The wave solver
 
 Package `wave` solves the 2D acoustic wave equation, so that the ray engine has something to be

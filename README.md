@@ -182,6 +182,31 @@ order scheme. With no absorbing edge it conserves its own energy to 1e-10 over 3
 the absorbing layer round the grid sends back less than -100 dB. A 10 cm grid of the canyon,
 1841 by 1341 cells and 2000 steps, takes about 12 seconds on 4 cores.
 
+## Real buildings
+
+`echo-lab import-osm` makes a scene from OpenStreetMap. Give it the JSON the
+[Overpass API](https://wiki.openstreetmap.org/wiki/Overpass_API) returns for the buildings in an
+area, and say where the source and listener stand:
+
+```sh
+./echo-lab import-osm overpass.json -out king-street.echo.json \
+    -box 43.6440,-79.3930,43.6480,-79.3870 \
+    -source busker=LAT,LON -listener patio=LAT,LON
+```
+
+Heights come from each building's `height` tag where a mapper measured one, otherwise from its
+number of storeys at 3 m each, otherwise a default you choose, and the importer says how many
+of each it used. Towers drawn as several `building:part` shapes are imported as their parts with
+the outline left out, so a podium and the tower on it get their own heights. Courtyards are filled in, and a point that lands inside a building is
+refused rather than left to hear nothing.
+
+No map data is kept in this repository. The `toronto` workflow, run by hand from the Actions tab,
+downloads a box of a few blocks, imports it, runs `paths`, `grid` and `waves` on it and hands back
+the scene and the results as a download that expires after a week. OpenStreetMap data is
+© OpenStreetMap contributors under the [Open Database License](https://www.openstreetmap.org/copyright).
+A scene made from it is a derived database under the same licence, so the importer writes that
+notice into the scene file and the workflow adds it to everything it hands back.
+
 ## Quick start
 
 You need Go 1.26 or newer.
@@ -388,13 +413,16 @@ limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
 
 ## Engineering notes
 
-There are 124 Go tests, 4 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
+There are 134 Go tests, 5 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
 long as it claims.
 
-The scene and experiment decoders, the ray-triangle test and the WAV reader are fuzzed. The
+The scene and experiment decoders, the OpenStreetMap importer, the ray-triangle test and the WAV
+reader are fuzzed. Within seconds the importer's fuzzer produced a building with a corner
+thousands of kilometres away and one whose outline crossed itself; both are now counted
+and left out instead of failing the whole import. The
 ray-triangle fuzzer found that a zero-length ray gave a NaN distance that slipped past a `det <
 eps` check, so every comparison in that test is now written so that NaN fails it. The WAV reader
 no longer trusts the data size a file claims for itself.
@@ -458,7 +486,9 @@ from that file.
   than porous soil, and there is no wind or temperature gradient.
 - The page needs `echo-lab serve` running. The WebAssembly build works but is too slow on one
   core to replace it, see [`docs/wasm.md`](docs/wasm.md).
-- Both example scenes are made up. Importing real buildings is planned.
+- Both example scenes are made up. Real streets come from OpenStreetMap, where heights are only
+  as good as the mapping: buildings with no height or storey count get a default, and roofs
+  are flat.
 - The wave solver is two-dimensional: buildings are infinitely tall rigid columns, so it says
   nothing about roofs, the ground or what materials absorb. It is there to measure the ray
   engine, not to replace it.
@@ -477,6 +507,7 @@ from that file.
 | `ir/` | Turning paths into an impulse response |
 | `dsp/` | FFT, four kinds of convolution, WAV files, test signals |
 | `sim/` | Listener grids computed in parallel |
+| `osm/` | Turning OpenStreetMap buildings into a scene |
 | `wave/` | The 2D wave solver, its absorbing layer, and the comparison with the ray engine |
 | `internal/wavegif/` | Recording the wave field and turning it into an animation |
 | `experiment/` | Experiment files, scene changes, comparisons and the reproduction check |

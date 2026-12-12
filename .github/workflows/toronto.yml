@@ -1,0 +1,89 @@
+# Builds a scene of a few Toronto blocks from OpenStreetMap and runs the
+# tool on it. Run it by hand from the Actions tab. The data is downloaded
+# fresh each time and only leaves as a workflow artifact, never as a
+# commit: it is © OpenStreetMap contributors under the ODbL, and a scene
+# made from it is a derived database under the same licence.
+name: toronto
+
+on:
+  workflow_dispatch:
+    inputs:
+      box:
+        description: "Area as SOUTH,WEST,NORTH,EAST in degrees; at most about 1 km across"
+        default: "43.6440,-79.3930,43.6480,-79.3870"
+        required: true
+      source:
+        description: "Source as NAME=LAT,LON, a point on a street"
+        required: true
+      listener:
+        description: "Listener as NAME=LAT,LON, a point on a street"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  scene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BOX: ${{ inputs.box }}
+      SRC: ${{ inputs.source }}
+      LST: ${{ inputs.listener }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+      - name: check the inputs
+        run: |
+          num='-?[0-9]+(\.[0-9]+)?'
+          [[ "$BOX" =~ ^$num,$num,$num,$num$ ]] || { echo "box must be four numbers: $BOX"; exit 1; }
+          for p in "$SRC" "$LST"; do
+            [[ "$p" =~ ^[A-Za-z0-9_-]+=$num,$num$ ]] || { echo "want NAME=LAT,LON, got: $p"; exit 1; }
+          done
+          IFS=, read -r s w n e <<<"$BOX"
+          python3 -c "import sys; s,w,n,e=map(float,sys.argv[1:]); sys.exit(0 if 0<n-s<=0.01 and 0<e-w<=0.014 else 'the box must be south<north, west<east and at most about 1 km each way')" "$s" "$w" "$n" "$e"
+      - name: download buildings from the Overpass API
+        run: |
+          IFS=, read -r s w n e <<<"$BOX"
+          b="$s,$w,$n,$e"
+          q="[out:json][timeout:120];(way[\"building\"]($b);way[\"building:part\"]($b);relation[\"building\"][\"type\"=\"multipolygon\"]($b);relation[\"building:part\"][\"type\"=\"multipolygon\"]($b););out geom;"
+          curl -sS --fail --retry 3 --retry-delay 30 \
+            -A "echo-lab scene import (https://github.com/not0aag/echo-lab)" \
+            --data-urlencode "data=$q" -o overpass.json https://overpass-api.de/api/interpreter
+          date -u +%Y-%m-%dT%H:%MZ > retrieved.txt
+          ls -l overpass.json
+      - run: go build -o echo-lab-bin ./cmd/echo-lab
+      - name: make the scene
+        run: |
+          mkdir out
+          ./echo-lab-bin import-osm overpass.json -out out/toronto.echo.json -box "$BOX" \
+            -name "Toronto ($BOX)" -retrieved "$(cat retrieved.txt)" -source "$SRC" -listener "$LST" | tee out/import.txt
+          ./echo-lab-bin validate out/toronto.echo.json
+      - name: run the tool on it
+        run: |
+          ./echo-lab-bin paths out/toronto.echo.json -order 2 | tee out/paths.txt
+          ./echo-lab-bin impulse out/toronto.echo.json -order 2 -out out/impulse.wav
+          ./echo-lab-bin grid out/toronto.echo.json -step 2 -out out/level.json
+          ./echo-lab-bin waves out/toronto.echo.json -cell 0.25 -gif out/waves.gif -csv out/waves.csv | tee out/waves.txt
+      - name: attribution
+        run: |
+          cat > out/ATTRIBUTION.txt <<'TXT'
+          The buildings in toronto.echo.json, and everything computed from them in
+          this folder, come from OpenStreetMap.
+
+          © OpenStreetMap contributors. The data is available under the Open
+          Database License 1.0: https://www.openstreetmap.org/copyright
+
+          toronto.echo.json is a derived database under the same licence. If you
+          share it, share it under the ODbL and keep this notice. Pictures and
+          numbers made from it need the attribution above.
+          TXT
+          { echo "## Toronto scene"; echo; echo '```'; cat out/import.txt out/waves.txt; echo '```';
+            echo; echo "Building data © OpenStreetMap contributors (ODbL 1.0)."; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toronto-scene
+          path: out/
+          retention-days: 7

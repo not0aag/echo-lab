@@ -60,6 +60,7 @@ jobs:
           go test ./scene/ -run '^$' -fuzz FuzzDecodeCompile -fuzztime 30s
           go test ./dsp/ -run '^$' -fuzz FuzzReadWAV -fuzztime 30s
           go test ./experiment/ -run '^$' -fuzz FuzzDecode -fuzztime 30s
+          go test ./osm/ -run '^$' -fuzz FuzzImport -fuzztime 30s
 
   crosscheck:
     runs-on: ubuntu-latest

@@ -50,6 +50,16 @@ type Solid struct {
 	Z0, Z1 float64
 }
 
+// InsideBuilding is the ID of a building p is inside, or "".
+func (m *Model) InsideBuilding(p geom.Vec3) string {
+	for i := range m.Solids {
+		if m.Solids[i].Inside(p, 1e-6) {
+			return m.Solids[i].Object
+		}
+	}
+	return ""
+}
+
 // Inside reports whether p is strictly inside the solid, more than eps
 // from its skin.
 func (s *Solid) Inside(p geom.Vec3, eps float64) bool {
@@ -132,6 +142,10 @@ func Compile(s *Scene) (*Model, []Diagnostic) {
 	for _, p := range append(append([]Point(nil), s.Sources...), s.Listeners...) {
 		if !p.Position.IsFinite() || outOfRange(p.Position) {
 			c.errorf(p.ID, "position %v is not finite or is outside ±%g m", p.Position, geom.MaxCoord)
+			continue
+		}
+		if b := c.m.InsideBuilding(p.Position); b != "" {
+			c.warnf(p.ID, "is inside building %s, so no sound reaches it", b)
 		}
 	}
 	return c.m, c.diags

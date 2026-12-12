@@ -31,8 +31,10 @@ type Scene struct {
 type GeoOrigin struct {
 	Lat float64 `json:"lat"`
 	Lon float64 `json:"lon"`
-	// CRS names the projected system the importer used, e.g. "EPSG:2952"
-	// for Toronto's MTM zone 10.
+	// CRS names how the importer projected: an EPSG code such as
+	// "EPSG:2952" for Toronto's MTM zone 10, or "enu" for metres east and
+	// north on the plane touching the Earth at the origin, which is what
+	// package osm writes.
 	CRS string `json:"crs,omitempty"`
 }
 

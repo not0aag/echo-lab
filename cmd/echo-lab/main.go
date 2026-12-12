@@ -11,6 +11,7 @@
 //	echo-lab experiment new|run|check   save a study and reproduce it
 //	echo-lab compare   EXPERIMENT       what changed between two variants
 //	echo-lab waves     SCENE            compare the ray paths with a 2D wave simulation
+//	echo-lab import-osm OVERPASS.json -out F   make a scene from OpenStreetMap buildings
 //
 // Run a command with -h for its flags.
 package main
@@ -69,6 +70,7 @@ func commands() []command {
 		{"experiment", "save a study so it can be run again (new, run, check)", cmdExperiment},
 		{"compare", "compare two variants of an experiment", cmdCompare},
 		{"waves", "compare the ray paths with a 2D wave simulation", cmdWaves},
+		{"import-osm", "make a scene from OpenStreetMap buildings", cmdImportOSM},
 		{"serve", "run the local HTTP API", cmdServe},
 	}
 }

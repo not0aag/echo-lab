@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"elements\":[{\"tYpe\":\"relation\",\"tAgs\":{\"building\":\"\",\"type\":\"multipolygon\"},\"memBers\":[{\"tYpe\":\"way\",\"role\":\"outer\",\"geometrY\":[{\"lAt\":43.646,\"lon\":-79.38925211180576},{\"lAt\":43.70,\"lon\":-79.17},{\"lAt\":43.620,\"lon\":-79.2},{\"lAt\":43.67,\"lon\":-79.30},{\"lAt\":43.646,\"lon\":-79.38925211180576}]}]}]}")
