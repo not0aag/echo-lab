@@ -203,7 +203,10 @@ refused rather than left to hear nothing.
 No map data is kept in this repository. The `toronto` workflow, run by hand from the Actions tab,
 downloads a box of a few blocks and imports it. Given a source and a listener, it also runs
 `paths`, `grid` and `waves` on the scene. It hands everything back as a download that expires
-after a week. OpenStreetMap data is
+after a week. On its default box, a few blocks of the Entertainment District round John Street,
+a run in December 2026 imported 170 buildings, 100 of them parts of larger ones. 17 had a
+measured height, 132 a storey count and 21 got the default; the tallest reached 210 m.
+OpenStreetMap data is
 © OpenStreetMap contributors under the [Open Database License](https://www.openstreetmap.org/copyright).
 A scene made from it is a derived database under the same licence, so the importer writes that
 notice into the scene file and the workflow adds it to everything it hands back.
