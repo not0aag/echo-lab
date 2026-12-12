@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"net/http"
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/not0aag/echo-lab/examples"
@@ -50,13 +49,25 @@ func (s *Server) example(w http.ResponseWriter, r *http.Request) {
 const uiCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; " +
 	"media-src 'self' blob:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+// uiTypes are the kinds of file the page is made of.
+var uiTypes = map[string]string{
+	".html":  "text/html; charset=utf-8",
+	".js":    "text/javascript; charset=utf-8",
+	".css":   "text/css; charset=utf-8",
+	".svg":   "image/svg+xml",
+	".png":   "image/png",
+	".woff2": "font/woff2",
+	".ico":   "image/x-icon",
+}
+
 // ui serves the browser front end from files. Paths under /api never reach
 // it, so an unknown endpoint is still a JSON error.
 func ui(files fs.FS) http.Handler {
 	fsrv := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := path.Clean("/" + r.URL.Path)
-		if strings.HasPrefix(p, "/api/") || p == "/api" || p != "/" && !slices.Contains([]string{".html", ".js", ".css", ".svg", ".png", ".woff2", ".ico"}, path.Ext(p)) {
+		ctype, known := uiTypes[path.Ext(p)]
+		if strings.HasPrefix(p, "/api/") || p == "/api" || p != "/" && !known {
 			fail(w, http.StatusNotFound, "not_found", "no such page: %s", r.URL.Path)
 			return
 		}
@@ -67,6 +78,11 @@ func ui(files fs.FS) http.Handler {
 			}
 		}
 		w.Header().Set("Content-Security-Policy", uiCSP)
+		if known {
+			// Set here rather than looked up, since the system's table
+			// differs (Windows calls JavaScript application/javascript).
+			w.Header().Set("Content-Type", ctype)
+		}
 		fsrv.ServeHTTP(w, r)
 	})
 }
