@@ -4,12 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/not0aag/echo-lab/dsp"
+	"github.com/not0aag/echo-lab/internal/server"
 )
 
 const canyon = "../../examples/canyon.echo.json"
@@ -172,5 +178,63 @@ func TestExperimentCommands(t *testing.T) {
 	}
 	if len(c.Listeners) != 2 || c.Listeners[0].OnlyA[0].Route != "direct" || c.Grid.Quieter == 0 {
 		t.Errorf("unexpected comparison: %+v", c)
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func TestServe(t *testing.T) {
+	if code, out := cli(t, "serve", "-addr", "0.0.0.0:8321"); code != 1 || !strings.Contains(out, "not a loopback address") {
+		t.Errorf("serving on every interface: exit %d, %s", code, out)
+	}
+	if code, _ := cli(t, "serve", "extra"); code != 2 {
+		t.Errorf("stray argument: exit %d", code)
+	}
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var out lockedBuffer
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, ln, server.Config{Logger: slog.New(slog.NewTextHandler(&out, nil))}, &out) }()
+	resp, err := http.Get("http://" + ln.Addr().String() + "/api/version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("version: %s", resp.Status)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("serve returned %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("serve did not shut down")
+	}
+	log := out.String()
+	for _, s := range []string{"listening on http://127.0.0.1:", "path=/api/version status=200", "shutting down"} {
+		if !strings.Contains(log, s) {
+			t.Errorf("output lacks %q:\n%s", s, log)
+		}
 	}
 }

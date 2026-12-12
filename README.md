@@ -266,18 +266,63 @@ variant, which you edit. `experiment run` simulates every variant and saves the 
 file, and `experiment check` reruns it and reports anything that moved. The saved file records
 the Go version and the commit of the build, never a local path or any audio.
 
+## Local API
+
+`echo-lab serve` runs the engine behind an HTTP API on your own machine, for a browser front end
+to come. It listens on 127.0.0.1 only, keeps everything in memory and sends nothing anywhere.
+
+```sh
+./echo-lab serve
+curl -s -X POST -H 'Content-Type: application/json' \
+  --data-binary @examples/canyon.echo.json http://127.0.0.1:8321/api/scenes
+```
+
+That returns the scene's ID, a hash of its contents, so sending the same scene twice gives the
+same ID. Quick questions are answered straight away: `POST /api/scenes/ID/paths` with
+`{"listener": "cafe"}` or `{"position": [10, 6, 1.5]}` returns the paths, and `/impulse` returns
+the impulse response as a WAV file. Anything bigger runs as a job:
+
+```sh
+curl -s -X POST -H 'Content-Type: application/json' \
+  -d '{"kind": "grid", "scene": "ID", "grid": {"step": 0.5}, "key": "map"}' \
+  http://127.0.0.1:8321/api/jobs
+curl -N http://127.0.0.1:8321/api/jobs/JOB/events
+```
+
+```
+id: 4
+event: progress
+data: {"id":"1c5f9432711105bb","kind":"grid","key":"map","state":"running","stage":"grid","done":2,"total":241,...}
+...
+id: 244
+event: done
+data: {"id":"1c5f9432711105bb","kind":"grid","key":"map","state":"done","stage":"grid","done":241,"total":241,...}
+```
+
+That grid is 82,181 listener positions and took 1.2 s on the 4-core machine the benchmarks below
+came from. Progress arrives as server-sent events, `DELETE` cancels, and `/result` returns the
+level map. Experiments and comparisons run the same way and return the experiment file with its
+results, or the comparison. A job sent with the same `key` as an unfinished one replaces it, so
+a front end that resubmits while you drag a listener never leaves old work holding the CPU.
+
+The server refuses requests addressed to any host name but localhost, so a web page cannot reach
+it by pointing its own domain at 127.0.0.1. It refuses writes from other sites, caps every
+request body, every grid and every queue, and returns errors as JSON with a code and a message.
+Ctrl-C cancels running jobs, ends the event streams and shuts down cleanly. The endpoints and
+limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
+
 ## Engineering notes
 
-There are 85 tests, 4 fuzz targets and 11 benchmarks. The physics tests compare against closed
+There are 100 tests, 4 fuzz targets and 11 benchmarks. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
 long as it claims.
 
-The scene and experiment decoders, the ray-triangle test and the WAV reader are fuzzed. The ray-triangle fuzzer
-found that a zero-length ray gave a NaN distance that slipped past a `det < eps` check, so every
-comparison in that test is now written so that NaN fails it. The WAV reader no longer trusts the
-data size a file claims for itself.
+The scene and experiment decoders, the ray-triangle test and the WAV reader are fuzzed. The
+ray-triangle fuzzer found that a zero-length ray gave a NaN distance that slipped past a `det <
+eps` check, so every comparison in that test is now written so that NaN fails it. The WAV reader
+no longer trusts the data size a file claims for itself.
 
 The most useful bug was in the ray-guided search, which at first missed paths that bounce off a
 roof and then a facade. The exhaustive search was finding "reflections" off the underside of
@@ -291,14 +336,21 @@ step. The second was paths that went "round" a building by cutting through it be
 its edges. Those are now rejected, and a test checks that a box-shaped building has exactly
 three ways round it: over the top and past each side.
 
+The server tests drive it over real HTTP. One sends 200 grid jobs under one key, as a front end
+would while a listener is dragged, and checks that nothing is left queued or running once the
+newest finishes and that no goroutines are left behind. Others cancel a job mid-grid, shut the
+server down with an event stream open, fill the queue, and make a job panic to check that only
+that job fails.
+
 CI runs on Linux, macOS and Windows with Go 1.26 and 1.27: gofmt, vet, tests, the race detector,
-a rerun of the saved cafe experiment,
-staticcheck, govulncheck, `go mod tidy` and `go mod verify`, 30 seconds of each fuzzer, both numpy
-cross-checks, and a check that the README figures still match the code. Actions are pinned to
-commit hashes and the workflow can only read the repository.
+a rerun of the saved cafe experiment, staticcheck, govulncheck, `go mod tidy` and `go mod
+verify`, 30 seconds of each fuzzer, both numpy cross-checks, and a check that the README figures
+still match the code. Actions are pinned to commit hashes and the workflow can only read the
+repository.
 
 The benchmarks in [`docs/benchmarks.txt`](docs/benchmarks.txt) were run on a 4-core Intel Xeon
-cloud VM with `go test -bench . -benchmem`. Every number on this page comes from that file.
+cloud VM with `go test -bench . -benchmem`. The speeds in the highlights and the stats card come
+from that file.
 
 ## Limitations
 
@@ -328,6 +380,8 @@ cloud VM with `go test -bench . -benchmem`. Every number on this page comes from
 | `dsp/` | FFT, four kinds of convolution, WAV files, test signals |
 | `sim/` | Listener grids computed in parallel |
 | `experiment/` | Experiment files, scene changes, comparisons and the reproduction check |
+| `internal/server/` | The local HTTP API, its job queue and event streams |
+| `internal/report/` | The JSON shapes shared by the command line and the API |
 | `cmd/echo-lab/` | The command line tool |
 | `internal/figures/` | Draws every image on this page |
 | `validation/` | The two numpy cross-checks and their test scenes |

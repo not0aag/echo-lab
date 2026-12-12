@@ -67,6 +67,7 @@ func commands() []command {
 		{"signal", "write a synthetic clap or sweep", cmdSignal},
 		{"experiment", "save a study so it can be run again (new, run, check)", cmdExperiment},
 		{"compare", "compare two variants of an experiment", cmdCompare},
+		{"serve", "run the local HTTP API", cmdServe},
 	}
 }
 

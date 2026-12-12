@@ -278,6 +278,86 @@ Windows.
 Nothing in the file refers to the machine it was made on: no paths, no user names, no audio.
 The A/B audio from `compare` is written to files you name and never stored in the experiment.
 
+## The local server
+
+`echo-lab serve` is a standard library `net/http` server meant for a browser on the same machine.
+
+| Method and path | What it does |
+|---|---|
+| `GET /api/version` | The build: module version, commit, Go version |
+| `POST /api/scenes` | Store a scene (JSON body); returns its ID and a summary |
+| `GET /api/scenes`, `GET /api/scenes/{id}` | Summaries of stored scenes |
+| `GET /api/scenes/{id}/scene` | The stored scene file |
+| `POST /api/scenes/{id}/paths` | Paths to a listener ID or any position |
+| `POST /api/scenes/{id}/impulse` | The impulse response as a WAV file |
+| `POST /api/scenes/{id}/render` | A dry WAV in the body, played through the scene |
+| `POST /api/jobs` | Start a grid, experiment or compare job |
+| `GET /api/jobs`, `GET /api/jobs/{id}` | Job statuses |
+| `GET /api/jobs/{id}/events` | Server-sent events until the job ends |
+| `DELETE /api/jobs/{id}` | Cancel a job |
+| `GET /api/jobs/{id}/result` | The level map, experiment file or comparison |
+
+Request bodies use the same names as experiment files (`source`, `solver`, `air`, `grid`), and
+anything left out keeps the engine default. Unknown fields, and fields that do not apply to the
+kind of job asked for, are errors. Every error is `{"error": {"code": ..., "message": ...}}` with
+a stable code and a sentence for people.
+
+### Who may talk to it
+
+`serve` refuses to listen anywhere but a loopback address. That is not enough on its own: a
+web page on another site can make the browser send requests to 127.0.0.1, and a page whose own
+domain resolves to 127.0.0.1 (DNS rebinding) even counts as same-origin to the browser. So every
+request must name `localhost` or a loopback IP in its Host header, which a rebinding page cannot
+fake, and `http.CrossOriginProtection` refuses state-changing requests marked as coming from
+another site. JSON endpoints also insist on `Content-Type: application/json`, which a plain form
+cannot send. No response carries CORS headers, so other sites cannot read results either.
+Responses are `no-store` and carry a `default-src 'none'` content security policy.
+
+### Limits
+
+| What | Limit |
+|---|---|
+| Scene body | 16 MiB |
+| Experiment job body | 17 MiB |
+| Other JSON bodies | 64 KiB |
+| Audio to render | 32 MiB and 60 s |
+| Reflections per path | 4 (the engine allows 8) |
+| Guided search rays | 200 000 |
+| Grid cells, per variant | 250 000 |
+| Variants per experiment job | 16 |
+| Stored scenes | 16, least recently used dropped first |
+| Jobs computing at once | 1 by default (`-jobs`) |
+| Jobs waiting | 8; more get 429 with `Retry-After` |
+| Jobs remembered | 32, oldest finished dropped first |
+
+Quick requests share two slots, so a burst of them waits instead of piling onto the CPU, and a
+client that gives up while waiting costs nothing. Header, read, write and idle timeouts are set on
+the `http.Server`; event streams lift the write timeout and set a short deadline per event
+instead.
+
+### Jobs
+
+A job is a function of a context and a progress callback. A fixed pool of workers takes jobs
+from a queue in order; a `sync.Cond` wakes them, because a cancelled job has to leave the queue
+at once and a channel cannot drop an item from its middle. Each job has a context with a cause,
+so its status can say why it stopped: `cancelled`, `replaced by job ...` or
+`the server is shutting down`. A panic inside a job fails that job with the panic's message and
+leaves the worker running.
+
+Status changes go through one method that bumps a sequence number and closes a channel, then
+replaces it. An event stream waits on that channel, the client going away, server shutdown or a
+15 s keep-alive tick, and sends the whole status each time. Updates that arrive while a stream is
+writing collapse into one event, so a slow client never builds a backlog. The last event is named
+after the final state so that `EventSource` clients know to close rather than reconnect.
+
+A job's `key` names what it is for, such as the level map for the current scene. Submitting a
+job with a key cancels every unfinished job with the same key first, so as a listener is dragged
+only the newest request runs, and an old one can never finish after a newer one and overwrite it
+in the client.
+
+Shutdown cancels every job, wakes every stream through a shared channel, waits for running jobs
+to return and then lets `http.Server.Shutdown` finish. A grid notices cancellation between rows.
+
 ## What is not modelled yet
 
 - Sound that reflects and then bends, or bends round more than two edges. Diffraction is only
