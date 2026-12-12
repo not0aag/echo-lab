@@ -44,6 +44,7 @@ func main() {
 	bandsFigure()
 	shadowFigure()
 	bvhFigure()
+	wavesFigure(canyon)
 	stats(canyon)
 }
 

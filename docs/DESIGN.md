@@ -397,12 +397,107 @@ in the client.
 Shutdown cancels every job, wakes every stream through a shared channel, waits for running jobs
 to return and then lets `http.Server.Shutdown` finish. A grid notices cancellation between rows.
 
+## The wave solver
+
+Package `wave` solves the 2D acoustic wave equation, so that the ray engine has something to be
+measured against that does not share its assumptions.
+
+### Scheme
+
+Pressure p sits at cell centres, the x velocity on vertical faces and the y velocity on
+horizontal faces, and the two are updated half a step apart (Yee, 1966). Storing velocity as
+u = ρc·v makes both updates the same shape:
+
+```
+u_x(i+½, j) -= S · (p(i+1, j) - p(i, j))
+u_y(i, j+½) -= S · (p(i, j+1) - p(i, j))
+p(i, j)     -= S · (u_x(i+½, j) - u_x(i-½, j) + u_y(i, j+½) - u_y(i, j-½))
+```
+
+with S = c·Δt/Δx the Courant number. The scheme is second order in space and time and stable
+for S ≤ 1/√2; the default is 0.6. With ten cells per wavelength, waves along the grid axes
+travel about 1 % slow and waves along the diagonals about 0.2 % slow. `MaxFrequency(dx, 10)` is the guide, and `echo-lab waves` plays a pulse peaking at a
+third of that, so almost all of its spectrum is resolved.
+
+A rigid cell holds the velocity on all four of its faces at zero. Buildings mark every cell
+whose centre is inside the footprint. A wall is a line in plan, so it marks every cell its
+slice passes through, sampled every quarter cell. Open cells exchange sound only through a
+shared face, so solid cells that touch at a corner are enough, and a wall at any angle seals (`TestThinWallSeals` floods one
+side and checks the other stays dry).
+
+The source is soft: its value is added to the pressure of one cell each step, which leaves the
+cell free to pass waves through.
+
+### The absorbing layer
+
+The grid is surrounded by a perfectly matched layer (Berenger, 1994). Pressure is split into
+p = p_x + p_y everywhere, each part driven only by the velocity difference along its own axis,
+and inside the layer each part and its velocity are damped by σ(d) that rises as the square of
+depth d:
+
+```
+σ(d) = σ_max · (d/m)²,    σ_max = 3·S·ln(1/R) / (2m)   (per step)
+```
+
+for a layer m cells thick designed to reflect R at normal incidence. `Study` uses m = 20 and
+R = 1e-6. The damping is averaged over the step, which puts (1 - σ/2)/(1 + σ/2) on the old value and
+keeps the update stable however large σ gets. Splitting
+everywhere rather than only in the layer costs one extra array and lets one loop serve every
+cell. `TestLayerAbsorbs` compares a grid with the layer against one big enough that its edges do
+not matter: the layer sends back 101 dB less than the pulse.
+
+### Checking it
+
+- A pulse in open air and the same pulse off a rigid wall are compared with the exact 2D
+  solution, a convolution of the Ricker pulse with the 2D Green's function, integrated
+  numerically. The error falls by 4.03 and 3.97 times when the cells halve.
+- With no layer the discrete energy, p² plus the product of the velocities half a step either
+  side, is constant to 1e-10 over 3000 steps at the stability limit.
+- Swapping source and listener round an obstacle gives the same recording to rounding.
+- One to four workers give bit-identical fields. Rows are split between goroutines, and each
+  half-step finishes before the next starts.
+
+### Comparing with the rays
+
+`Study` takes a horizontal slice at height z. Every building and wall the slice cuts becomes a
+column far taller than any path is long, and the slice is moved to the middle of it, so the ray
+engine's paths stay level and it sees the same 2D world the grid does. Materials are ignored;
+both sides are rigid.
+
+The ray engine gives paths, not waveforms. Each path is turned into one by playing the same pulse
+through the same grid in open space and reading it off at the path's unfolded length: a free-field
+run in a strip a few hundred cells long, recorded along its axis, then interpolated in radius
+(`FreeField`). Using the grid's own response rather than the exact one means the comparison is
+not biased by the grid's dispersion, apart from its dependence on direction. The strip is closed
+by the layer and kept wide, because the layer reflects most at grazing angles. A test finds it
+within 1e-5 of the peak of an open grid's recording.
+
+In a room with square corners, image sources are exact. There the difference between the
+two falls from -27.7 to -40.3 dB below the wave solution as the cells go from 5 to 2.5 cm, as a
+second order scheme should. In the canyon the difference levels off near -7 dB (-6.8 at 10 cm,
+-7.3 at 5 cm with an 80 Hz pulse), so it is not grid error. The exhaustive search to five
+reflections finds the same 14 paths as the guided one, so it is not a missed path either. In a
+street of the same width with no gaps or ends in reach, it is -22 dB. What is left is
+scattering off the outside corners, which the engine only models when the straight line is
+blocked.
+
+### 32-bit floats
+
+The fields can be float32 or float64. float32 halves the memory traffic and in `BenchmarkStep`
+is about 15 % faster per step on one core, but ahead of an expanding wavefront the scheme leaves a numerical
+precursor that decays to tiny values, and in float32 these become subnormal numbers, which x86
+processors handle far more slowly. A benchmark of a pulse spreading over a 512 by 512 grid
+measured float32 at 3 to 4 times the cost per cell of float64, and the canyon run took 67 s instead of 10. `Study` uses float64.
+
 ## What is not modelled yet
 
 - Sound that reflects and then bends, or bends round more than two edges. Diffraction is only
   tried on the way straight from source to listener, so the edges of the reflected beams in the
   level map are still sharp, and a few cells that would need three edges hear nothing.
 - Scattering. Every reflection is perfectly specular. Real facades scatter part of the energy.
+- Scattering off outside corners when the straight line is clear. The wave solver puts it at
+  about a fifth of the energy at the cafe in the example canyon at 80 Hz, less at higher
+  frequencies.
 - Phase and interference. Paths add as energies. Near the ground at low frequencies, the real
   direct and ground-reflected waves interfere, and that is not captured.
 - Ground impedance. The ground is a rigid-ish surface with octave-band absorption, not a porous

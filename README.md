@@ -58,6 +58,9 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
   60 times real time, with zero allocations per block.
 - A 121 by 121 listener grid fans out over goroutines and gives the same answer with 1 worker or
   8, under the race detector.
+- A 2D wave solver measures the ray engine. In a square room the two agree to 40 dB below the
+  signal; in the example street the echo paths explain about 80 % of what the cafe hears, and the
+  solver shows where the rest comes from.
 - An experiment file holds a scene, the settings and a list of changes to try, along with the
   results and the exact build that produced them. `echo-lab experiment check` reruns it and fails
   if any level moved by more than a millionth of a decibel. CI does that on all three systems.
@@ -142,6 +145,42 @@ Convolving a dry recording with it gives what you would hear standing at the lis
 
 The equations, the pruning argument for the exhaustive search and the filter design are in
 [`docs/DESIGN.md`](docs/DESIGN.md).
+
+## Rays against waves
+
+Everything above treats sound as rays. That is how outdoor noise maps are made, but it is an
+approximation, and the honest way to find out how good it is is to solve the wave equation
+itself and compare. `echo-lab waves` does that in a horizontal slice through the scene: every
+building and wall the slice cuts becomes a solid column, a short pulse plays at the source, and a
+finite-difference solver steps the pressure field forward on a grid of 10 cm cells. The same
+slice goes to the ray engine, and each of its paths is played through the same grid in open air,
+so the two answers at the listener can be subtracted.
+
+<p align="center">
+  <img src="docs/images/waves.svg" alt="Left: the pressure field in the street 198 ms after a pulse, red and blue wavefronts criss-crossing between the buildings and leaking out through the gaps. Right: the signal at the cafe from the wave solver and from the sum of the 14 ray paths, nearly on top of each other for the first 100 ms, and their difference below, small at first and larger later." width="100%">
+</p>
+
+In a closed room with square corners, image sources are the exact answer, and the two agree to
+40 dB below the signal on a 2.5 cm grid, getting 12 dB closer each time the cells halve. In the
+canyon at 80 Hz the 14 echo paths explain about 80 % of the energy at the cafe. The early part
+matches; the misses come later. They are sound scattered off the building corners and the
+ends of the gaps, which the ray engine only looks at when the direct line is blocked. With the
+same pulse in a street whose two rows of buildings run on with no gaps, the paths explain
+99 %. A test runs both streets on every push.
+
+<p align="center">
+  <img src="docs/images/waves.gif" alt="Animation of the pressure field in the street canyon: a ring leaves the busker, splits on the facades, and a lattice of reflections fills the street while sound leaks out through the gaps between the terraces and round the ends of the buildings." width="80%">
+</p>
+
+```sh
+./echo-lab waves examples/canyon.echo.json -freq 80 -gif waves.gif -csv cafe.csv
+```
+
+The solver is checked against the exact solution of a pulse in open air and off a rigid wall,
+where the error drops by a factor of four each time the cells halve, as it should for a second
+order scheme. With no absorbing edge it conserves its own energy to 1e-10 over 3000 steps, and
+the absorbing layer round the grid sends back less than -100 dB. A 10 cm grid of the canyon,
+1841 by 1341 cells and 2000 steps, takes about 12 seconds on 4 cores.
 
 ## Quick start
 
@@ -349,7 +388,7 @@ limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
 
 ## Engineering notes
 
-There are 110 Go tests, 4 fuzz targets and 11 benchmarks, and 28 tests for the page. The physics tests compare against closed
+There are 124 Go tests, 4 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
@@ -396,6 +435,12 @@ Apple silicon and Windows on x86-64, the three platforms the tests run on, are m
 GoReleaser and each is started on its own system in CI. Actions are pinned to commit hashes and the workflow can only read the
 repository.
 
+The wave solver works in 64-bit floats, though 32 would halve its memory. Ahead of an expanding
+wavefront the scheme leaves a numerical precursor that decays to tiny values, and in 32 bits
+those become subnormal numbers, which the CPU handles slowly. A benchmark that follows a pulse
+spreading across a 512 by 512 grid measured 32-bit steps at between three and four times the
+cost of 64-bit ones, and a full canyon run took 67 seconds instead of 10.
+
 The benchmarks in [`docs/benchmarks.txt`](docs/benchmarks.txt) were run on a 4-core Intel Xeon
 cloud VM with `go test -bench . -benchmem`. The speeds in the highlights and the stats card come
 from that file.
@@ -414,6 +459,9 @@ from that file.
 - The page needs `echo-lab serve` running. The WebAssembly build works but is too slow on one
   core to replace it, see [`docs/wasm.md`](docs/wasm.md).
 - Both example scenes are made up. Importing real buildings is planned.
+- The wave solver is two-dimensional: buildings are infinitely tall rigid columns, so it says
+  nothing about roofs, the ground or what materials absorb. It is there to measure the ray
+  engine, not to replace it.
 - The ray-guided search found every path in the examples, but a small surface far away can slip
   between its rays. `-search exhaustive` is complete and slower.
 
@@ -429,6 +477,8 @@ from that file.
 | `ir/` | Turning paths into an impulse response |
 | `dsp/` | FFT, four kinds of convolution, WAV files, test signals |
 | `sim/` | Listener grids computed in parallel |
+| `wave/` | The 2D wave solver, its absorbing layer, and the comparison with the ray engine |
+| `internal/wavegif/` | Recording the wave field and turning it into an animation |
 | `experiment/` | Experiment files, scene changes, comparisons and the reproduction check |
 | `internal/server/` | The local HTTP API, its job queue and event streams |
 | `web/` | The browser page in TypeScript, its tests, and the built copy that is embedded |

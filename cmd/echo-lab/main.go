@@ -10,6 +10,7 @@
 //	echo-lab signal    -out F           write a synthetic clap or sweep
 //	echo-lab experiment new|run|check   save a study and reproduce it
 //	echo-lab compare   EXPERIMENT       what changed between two variants
+//	echo-lab waves     SCENE            compare the ray paths with a 2D wave simulation
 //
 // Run a command with -h for its flags.
 package main
@@ -67,6 +68,7 @@ func commands() []command {
 		{"signal", "write a synthetic clap or sweep", cmdSignal},
 		{"experiment", "save a study so it can be run again (new, run, check)", cmdExperiment},
 		{"compare", "compare two variants of an experiment", cmdCompare},
+		{"waves", "compare the ray paths with a 2D wave simulation", cmdWaves},
 		{"serve", "run the local HTTP API", cmdServe},
 	}
 }
