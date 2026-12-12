@@ -237,6 +237,47 @@ goroutines over an unbuffered channel; the feeder stops on context cancellation 
 drain. Each cell is written by exactly one worker into its own slot, so the result does not
 depend on the number of workers (tested with 1 and 8, and under the race detector).
 
+## Experiments
+
+An experiment file (`echo-experiment`, version 1) holds a scene, the settings to run it with
+(source, listeners, solver limits, air, an optional grid) and a list of named variants. Each
+variant is a list of edits applied in order to a copy of the scene: `remove` and `restore` an
+object, `add` one, change its `material`, change a building's `height`, or `move` a source or
+listener. A removed object stays in the scene with `disabled` set, so restoring it later in the
+same list gets back exactly what was there. Each edit names exactly the fields it uses; a stray
+field is an error rather than something silently ignored. Every variant is applied and checked
+when the file is loaded, so a typo in an ID fails before anything runs.
+
+The decoder reads at most 1 MiB more than the largest scene file, rejects unknown fields and
+trailing data, and is fuzzed.
+
+### Matching paths across variants
+
+Surface numbers cannot identify a path, because removing one object renumbers every surface
+compiled after it. Paths are matched by route instead: the object ID and a label for each
+surface or edge, in order, such as `office wall 3-4 → terrace-3 wall 1-2` or `round barrier top
+3-4`. Labels come from the object's own outline (`wall i-j` between vertices i and j, `roof`,
+`top` for the ground, `face` for a free-standing wall; edges are `roof i-j`, `corner i`, `top
+i-j`, `end i-j`). Two paths with the same route are the same path; it counts as changed if its
+level, averaged over the bands, moves by more than 0.05 dB or its length by more than 1 mm. A
+test removes the object compiled first and checks that the comparison reports nothing.
+
+On a grid, a cell is quieter or louder if its overall level moves by more than 0.5 dB, and
+gained or lost if it has paths in only one of the two variants.
+
+### Reproducing a result
+
+`experiment run` stores per listener the number of paths of each kind, the band and overall
+levels and the first arrival, and per grid the counts and the median level, together with the
+SHA-256 of each variant's scene and the module version, commit, dirty flag and Go version of the
+build. `experiment check` recomputes all of it and reports every value that differs. Levels may
+differ by up to 1e-6 dB, which leaves room for fused multiply-add and maths library differences
+between CPUs; counts and hashes must match exactly. CI checks the example on Linux, macOS and
+Windows.
+
+Nothing in the file refers to the machine it was made on: no paths, no user names, no audio.
+The A/B audio from `compare` is written to files you name and never stored in the experiment.
+
 ## What is not modelled yet
 
 - Sound that reflects and then bends, or bends round more than two edges. Diffraction is only

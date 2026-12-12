@@ -106,3 +106,71 @@ func TestGridCancelled(t *testing.T) {
 		t.Errorf("exit %d: %s", code, out.String())
 	}
 }
+
+func TestExperimentCommands(t *testing.T) {
+	dir := t.TempDir()
+	exp := filepath.Join(dir, "e.json")
+	clap := filepath.Join(dir, "clap.wav")
+	example := "../../examples/cafe-screen.experiment.json"
+	steps := []struct {
+		args []string
+		code int
+		has  string
+	}{
+		{[]string{"experiment"}, 2, "new|run|check"},
+		{[]string{"experiment", "new", canyon}, 2, "-out is required"},
+		{[]string{"experiment", "new", canyon, "-source", "nobody", "-out", exp}, 1, `no source "nobody"`},
+		{[]string{"experiment", "new", canyon, "-out", exp}, 0, "wrote"},
+		{[]string{"experiment", "check", exp}, 1, "no saved results"},
+		{[]string{"compare", exp}, 1, "one variant"},
+		{[]string{"experiment", "run", exp}, 0, "as is  cafe"},
+		{[]string{"experiment", "check", exp}, 0, "ok: reproduced"},
+		{[]string{"compare", example, "-b", "nope"}, 1, `no variant "nope"`},
+		{[]string{"compare", example, "-a", "glass screen", "-b", "glass screen"}, 1, "with itself"},
+		{[]string{"compare", example, "-listen", "cafe"}, 2, "go together"},
+		{[]string{"signal", "-out", clap}, 0, "clap"},
+		{[]string{"compare", example, "-listen", "cafe", "-in", clap, "-out", filepath.Join(dir, "ab")}, 0, "both at the same gain"},
+		{[]string{"compare", example}, 0, "only in A  direct"},
+	}
+	for _, s := range steps {
+		code, out := cli(t, s.args...)
+		if code != s.code || !strings.Contains(out, s.has) {
+			t.Errorf("echo-lab %s: exit %d, want %d; output:\n%s", strings.Join(s.args, " "), code, s.code, out)
+		}
+	}
+
+	// The A/B files keep the level difference: the screen makes B quieter.
+	var rms [2]float64
+	for k, name := range []string{"ab-a.wav", "ab-b.wav"} {
+		fh, err := os.Open(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := dsp.ReadWAV(fh)
+		fh.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range a.Channels[0] {
+			rms[k] += v * v
+		}
+	}
+	if !(rms[1] < rms[0]/2) {
+		t.Errorf("B should be well over 3 dB quieter than A: energies %v", rms)
+	}
+
+	code, out := cli(t, "compare", example, "-json")
+	var c struct {
+		Listeners []struct {
+			ID    string
+			OnlyA []struct{ Route string } `json:"only_in_a"`
+		}
+		Grid struct{ Cells, Quieter int }
+	}
+	if err := json.Unmarshal([]byte(out), &c); code != 0 || err != nil {
+		t.Fatalf("exit %d, %v:\n%s", code, err, out)
+	}
+	if len(c.Listeners) != 2 || c.Listeners[0].OnlyA[0].Route != "direct" || c.Grid.Quieter == 0 {
+		t.Errorf("unexpected comparison: %+v", c)
+	}
+}

@@ -58,6 +58,9 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
   60 times real time, with zero allocations per block.
 - A 121 by 121 listener grid fans out over goroutines and gives the same answer with 1 worker or
   8, under the race detector.
+- An experiment file holds a scene, the settings and a list of changes to try, along with the
+  results and the exact build that produced them. `echo-lab experiment check` reruns it and fails
+  if any level moved by more than a millionth of a decibel. CI does that on all three systems.
 
 ## What it makes
 
@@ -200,15 +203,78 @@ The path over the top is 11 dB quieter at 4 kHz than at 125 Hz. `-diffraction 0`
 `echo-lab help` lists every command, and `echo-lab COMMAND -h` its flags. The higher the
 `-order`, the more bounces are followed; the default is 2.
 
+## Compare two versions of a street
+
+Would a glass screen in front of the cafe keep the busker out? An experiment file answers that
+without touching the scene. [`examples/cafe-screen.experiment.json`](examples/cafe-screen.experiment.json)
+holds the canyon scene and three variants: as built, a 2.5 m glass screen, and the same screen
+4 m tall. Each variant is a short list of changes (add, remove, restore, move, change a material
+or a height), applied to a copy of the scene.
+
+```sh
+./echo-lab compare examples/cafe-screen.experiment.json
+```
+
+```
+A  as built: no changes to the scene
+B  glass screen: add wall cafe-screen (glass, 2.5 m tall)
+both: source busker, up to 2 reflections and 2 edges, guided search, 20 °C, 50 % humidity
+
+cafe: -24.8 dB in A, -33.1 dB in B, 8.2 dB quieter
+  only in A  direct                                40.20 m  -32.7 dB
+  only in A  street top                            40.29 m  -32.8 dB
+  only in A  terrace-3 wall 1-2                    41.76 m  -33.1 dB
+  only in A  street top → terrace-3 wall 1-2       41.85 m  -33.3 dB
+  only in A  office wall 3-4                       48.83 m  -34.7 dB
+  only in A  office wall 3-4 → street top          48.90 m  -34.8 dB
+  only in A  terrace-2 wall 1-2 → office wall 3-4  59.47 m  -36.6 dB
+  only in B  round cafe-screen top 3-4             40.35 m  -41.1 dB
+  only in B  round cafe-screen end 2-3             42.09 m  -47.3 dB
+  only in B  round cafe-screen end 4-1             44.19 m  -49.5 dB
+  unchanged  2 more paths
+...
+grid of 20691 cells: 4361 quieter and 346 louder by more than 0.5 dB, 15206 about the same, 0 reached only in B, 157 only in A
+```
+
+The screen takes 8.2 dB off at the cafe: the direct line and six reflections are gone, three
+weaker paths now come over the top or round its ends, and two reflections off the office tower
+miss the screen altogether. Paths are matched by the surfaces they touch, so a
+change to one object does not make every other path look new. The 157 cells lost far behind the
+garage were reached by a single path that bent round two corners. With the screen in the way it
+would need a third edge, which the model does not do yet.
+
+The taller screen is barely worth it:
+
+```sh
+./echo-lab compare examples/cafe-screen.experiment.json -a "glass screen" -b "taller screen"
+```
+
+```
+cafe: -33.1 dB in A, -33.5 dB in B, 0.4 dB quieter
+  changed    round cafe-screen top 3-4  41.02 m  -41.1 → -44.9 dB
+  unchanged  4 more paths
+```
+
+Raising it to 4 m takes almost 4 dB off the path over the top, but the cafe now hears mostly
+the two reflections off the office tower, about 36 and 39 dB down, which no screen at the cafe
+can stop. Add `-listen cafe -in clap.wav -out cafe` to write
+`cafe-a.wav` and `cafe-b.wav` at the same gain and hear the difference, or `-json` for the whole
+comparison.
+
+To start your own, `echo-lab experiment new SCENE -out my.experiment.json` writes a file with one
+variant, which you edit. `experiment run` simulates every variant and saves the results into the
+file, and `experiment check` reruns it and reports anything that moved. The saved file records
+the Go version and the commit of the build, never a local path or any audio.
+
 ## Engineering notes
 
-There are 77 tests, 3 fuzz targets and 11 benchmarks. The physics tests compare against closed
+There are 85 tests, 4 fuzz targets and 11 benchmarks. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
 long as it claims.
 
-The scene decoder, the ray-triangle test and the WAV reader are fuzzed. The ray-triangle fuzzer
+The scene and experiment decoders, the ray-triangle test and the WAV reader are fuzzed. The ray-triangle fuzzer
 found that a zero-length ray gave a NaN distance that slipped past a `det < eps` check, so every
 comparison in that test is now written so that NaN fails it. The WAV reader no longer trusts the
 data size a file claims for itself.
@@ -226,6 +292,7 @@ its edges. Those are now rejected, and a test checks that a box-shaped building 
 three ways round it: over the top and past each side.
 
 CI runs on Linux, macOS and Windows with Go 1.26 and 1.27: gofmt, vet, tests, the race detector,
+a rerun of the saved cafe experiment,
 staticcheck, govulncheck, `go mod tidy` and `go mod verify`, 30 seconds of each fuzzer, both numpy
 cross-checks, and a check that the README figures still match the code. Actions are pinned to
 commit hashes and the workflow can only read the repository.
@@ -260,10 +327,11 @@ cloud VM with `go test -bench . -benchmem`. Every number on this page comes from
 | `ir/` | Turning paths into an impulse response |
 | `dsp/` | FFT, four kinds of convolution, WAV files, test signals |
 | `sim/` | Listener grids computed in parallel |
+| `experiment/` | Experiment files, scene changes, comparisons and the reproduction check |
 | `cmd/echo-lab/` | The command line tool |
 | `internal/figures/` | Draws every image on this page |
 | `validation/` | The two numpy cross-checks and their test scenes |
-| `examples/` | Two invented scenes |
+| `examples/` | Two invented scenes and the cafe screen experiment |
 
 ## Licence
 

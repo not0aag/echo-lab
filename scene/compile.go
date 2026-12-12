@@ -11,7 +11,11 @@ import (
 // roof. Reflections are computed per surface: the image source mirrors in
 // Plane, and a reflection is only real if it lands on one of Tris.
 type Surface struct {
-	Object   string // Object.ID it came from
+	Object string // Object.ID it came from
+	// Label says which face of the object, for people and for matching
+	// the same face across two versions of a scene: "wall 2-3", "roof",
+	// "top" of a ground patch, or "face" of a free-standing wall.
+	Label    string
 	Material string
 	Mat      Material
 	Plane    geom.Plane
@@ -227,9 +231,9 @@ func (c *compiler) building(o *Object, mat Material) {
 		a, b := r[i], r[(i+1)%len(r)]
 		p0, p1 := geom.V(a[0], a[1], z0), geom.V(b[0], b[1], z0)
 		p2, p3 := geom.V(b[0], b[1], z1), geom.V(a[0], a[1], z1)
-		c.surface(o, mat, []geom.Triangle{geom.Tri(p0, p1, p2), geom.Tri(p0, p2, p3)})
+		c.surface(o, mat, fmt.Sprintf("wall %d-%d", i+1, (i+1)%len(r)+1), []geom.Triangle{geom.Tri(p0, p1, p2), geom.Tri(p0, p2, p3)})
 	}
-	c.cap(o, mat, r, z1)
+	c.cap(o, mat, "roof", r, z1)
 	c.m.Solids = append(c.m.Solids, Solid{Object: o.ID, Ring: r, Z0: z0, Z1: z1})
 	for i := range r {
 		a, b := r[i], r[(i+1)%len(r)]
@@ -251,11 +255,11 @@ func (c *compiler) ground(o *Object, mat Material) {
 	if !ok {
 		return
 	}
-	c.cap(o, mat, r, o.Base)
+	c.cap(o, mat, "top", r, o.Base)
 }
 
 // cap triangulates a horizontal polygon at height z, facing up.
-func (c *compiler) cap(o *Object, mat Material, r [][2]float64, z float64) {
+func (c *compiler) cap(o *Object, mat Material, label string, r [][2]float64, z float64) {
 	idx, err := triangulate(r)
 	if err != nil {
 		c.errorf(o.ID, "could not triangulate the footprint: %v", err)
@@ -267,7 +271,7 @@ func (c *compiler) cap(o *Object, mat Material, r [][2]float64, z float64) {
 		tri := geom.Tri(geom.V(a[0], a[1], z), geom.V(b[0], b[1], z), geom.V(cc[0], cc[1], z))
 		tris = append(tris, tri)
 	}
-	c.surface(o, mat, tris)
+	c.surface(o, mat, label, tris)
 }
 
 func (c *compiler) wall(o *Object, mat Material) {
@@ -322,7 +326,7 @@ func (c *compiler) wall(o *Object, mat Material) {
 	for _, t := range idx {
 		tris = append(tris, geom.Tri(at(t[0]), at(t[1]), at(t[2])))
 	}
-	c.surface(o, mat, tris)
+	c.surface(o, mat, "face", tris)
 	// Every edge of a thin wall diffracts, except a level edge along its
 	// lowest point: that is where the wall meets the ground, and a path
 	// "under" it would have to go through the ground.
@@ -372,8 +376,8 @@ func planeAxes(n geom.Vec3) (geom.Vec3, geom.Vec3) {
 	return u, n.Cross(u)
 }
 
-func (c *compiler) surface(o *Object, mat Material, tris []geom.Triangle) {
-	s := Surface{Object: o.ID, Material: o.Material, Mat: mat, TwoSided: o.Kind == Wall}
+func (c *compiler) surface(o *Object, mat Material, label string, tris []geom.Triangle) {
+	s := Surface{Object: o.ID, Label: label, Material: o.Material, Mat: mat, TwoSided: o.Kind == Wall}
 	var pl geom.Plane
 	havePlane := false
 	for _, t := range tris {

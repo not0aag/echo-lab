@@ -8,6 +8,8 @@
 //	echo-lab render    SCENE -in -out   play a dry recording through the scene
 //	echo-lab grid      SCENE -out F     map the level over an area (JSON)
 //	echo-lab signal    -out F           write a synthetic clap or sweep
+//	echo-lab experiment new|run|check   save a study and reproduce it
+//	echo-lab compare   EXPERIMENT       what changed between two variants
 //
 // Run a command with -h for its flags.
 package main
@@ -62,6 +64,8 @@ func commands() []command {
 		{"render", "play a dry recording through the scene", cmdRender},
 		{"grid", "map the level over an area", cmdGrid},
 		{"signal", "write a synthetic clap or sweep", cmdSignal},
+		{"experiment", "save a study so it can be run again (new, run, check)", cmdExperiment},
+		{"compare", "compare two variants of an experiment", cmdCompare},
 	}
 }
 
@@ -70,7 +74,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "usage: echo-lab COMMAND [flags]")
 		fmt.Fprintln(stderr)
 		for _, c := range commands() {
-			fmt.Fprintf(stderr, "  %-9s %s\n", c.name, c.summary)
+			fmt.Fprintf(stderr, "  %-11s %s\n", c.name, c.summary)
 		}
 		fmt.Fprintln(stderr, "\nRun echo-lab COMMAND -h for a command's flags.")
 	}

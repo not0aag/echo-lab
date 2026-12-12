@@ -17,9 +17,10 @@ import (
 
 // Grid is a horizontal rectangle of listener positions at one height.
 type Grid struct {
-	Min, Max [2]float64 // corners in plan, metres
-	Step     float64    // spacing, metres
-	Height   float64    // listener height above z = 0
+	Min    [2]float64 `json:"min"`      // corner in plan, metres
+	Max    [2]float64 `json:"max"`      // opposite corner
+	Step   float64    `json:"step"`     // spacing, metres
+	Height float64    `json:"height_m"` // listener height above z = 0
 }
 
 // MaxCells caps a grid so a typo in Step cannot ask for a billion cells.

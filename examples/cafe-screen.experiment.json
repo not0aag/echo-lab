@@ -1,0 +1,483 @@
+{
+  "format": "echo-experiment",
+  "version": 1,
+  "name": "Would a glass screen shelter the cafe?",
+  "notes": "The cafe tables sit 40 m down the street from a busker. Variant B puts a 2.5 m glass screen across the pavement 4 m in front of them; variant C makes the same screen 4 m tall.",
+  "scene": {
+    "format": "echo-scene",
+    "version": 1,
+    "name": "Street canyon (invented)",
+    "objects": [
+      {
+        "id": "street",
+        "kind": "ground",
+        "material": "pavement",
+        "footprint": [
+          [
+            -80,
+            -60
+          ],
+          [
+            90,
+            -60
+          ],
+          [
+            90,
+            60
+          ],
+          [
+            -80,
+            60
+          ]
+        ]
+      },
+      {
+        "id": "terrace-1",
+        "kind": "building",
+        "material": "brickwork",
+        "footprint": [
+          [
+            -70,
+            10
+          ],
+          [
+            -40,
+            10
+          ],
+          [
+            -40,
+            24
+          ],
+          [
+            -70,
+            24
+          ]
+        ],
+        "height": 12
+      },
+      {
+        "id": "terrace-2",
+        "kind": "building",
+        "material": "brickwork",
+        "footprint": [
+          [
+            -38,
+            10
+          ],
+          [
+            -10,
+            10
+          ],
+          [
+            -10,
+            22
+          ],
+          [
+            -38,
+            22
+          ]
+        ],
+        "height": 14
+      },
+      {
+        "id": "terrace-3",
+        "kind": "building",
+        "material": "brickwork",
+        "footprint": [
+          [
+            -8,
+            10
+          ],
+          [
+            30,
+            10
+          ],
+          [
+            30,
+            26
+          ],
+          [
+            -8,
+            26
+          ]
+        ],
+        "height": 11
+      },
+      {
+        "id": "office",
+        "kind": "building",
+        "material": "glass",
+        "footprint": [
+          [
+            -60,
+            -34
+          ],
+          [
+            20,
+            -34
+          ],
+          [
+            20,
+            -10
+          ],
+          [
+            -60,
+            -10
+          ]
+        ],
+        "height": 42
+      },
+      {
+        "id": "garage",
+        "kind": "building",
+        "material": "concrete",
+        "footprint": [
+          [
+            50,
+            -40
+          ],
+          [
+            72,
+            -40
+          ],
+          [
+            72,
+            40
+          ],
+          [
+            50,
+            40
+          ]
+        ],
+        "height": 16
+      },
+      {
+        "id": "barrier",
+        "kind": "wall",
+        "material": "wood",
+        "polygon": [
+          [
+            25,
+            -6,
+            0
+          ],
+          [
+            25,
+            4,
+            0
+          ],
+          [
+            25,
+            4,
+            3
+          ],
+          [
+            25,
+            -6,
+            3
+          ]
+        ]
+      }
+    ],
+    "sources": [
+      {
+        "id": "busker",
+        "position": [
+          -30,
+          2,
+          1.2
+        ]
+      }
+    ],
+    "listeners": [
+      {
+        "id": "cafe",
+        "position": [
+          10,
+          6,
+          1.5
+        ]
+      },
+      {
+        "id": "behind-barrier",
+        "position": [
+          35,
+          -1,
+          1.5
+        ]
+      },
+      {
+        "id": "balcony",
+        "position": [
+          -50,
+          9,
+          9
+        ]
+      }
+    ],
+    "provenance": [
+      "Invented layout for testing: a 20 m street between a brick terrace and a glass office block, with a concrete garage across the far end. Not a real place."
+    ]
+  },
+  "settings": {
+    "source": "busker",
+    "listeners": [
+      "cafe",
+      "behind-barrier"
+    ],
+    "solver": {
+      "max_order": 2,
+      "max_diffraction": 2,
+      "search": "guided",
+      "rays": 20000,
+      "max_length_m": 400
+    },
+    "air": {
+      "temperature_c": 20,
+      "relative_humidity": 50,
+      "pressure_kpa": 101.325
+    },
+    "grid": {
+      "min": [
+        -80,
+        -60
+      ],
+      "max": [
+        90,
+        60
+      ],
+      "step": 1,
+      "height_m": 1.5
+    }
+  },
+  "variants": [
+    {
+      "name": "as built",
+      "ops": []
+    },
+    {
+      "name": "glass screen",
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "cafe-screen",
+            "kind": "wall",
+            "material": "glass",
+            "polygon": [
+              [
+                6,
+                -1,
+                0
+              ],
+              [
+                6,
+                9.5,
+                0
+              ],
+              [
+                6,
+                9.5,
+                2.5
+              ],
+              [
+                6,
+                -1,
+                2.5
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "taller screen",
+      "ops": [
+        {
+          "op": "add",
+          "object": {
+            "id": "cafe-screen",
+            "kind": "wall",
+            "material": "glass",
+            "polygon": [
+              [
+                6,
+                -1,
+                0
+              ],
+              [
+                6,
+                9.5,
+                0
+              ],
+              [
+                6,
+                9.5,
+                4
+              ],
+              [
+                6,
+                -1,
+                4
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "results": {
+    "engine": {
+      "version": "v0.0.0-20261212014553-833d7280175f+dirty",
+      "revision": "833d7280175f9e73c1e5da12ac48796b4b404352",
+      "modified": true,
+      "go": "go1.27.5"
+    },
+    "variants": [
+      {
+        "name": "as built",
+        "scene_sha256": "f0c2123f76d762b2e7411e5a0974e04b204997a9e03ce8b659cde374da8bfaab",
+        "listeners": [
+          {
+            "id": "cafe",
+            "paths": 9,
+            "reflected": 8,
+            "diffracted": 0,
+            "level_db": [
+              -24.21294592707737,
+              -24.22753902326681,
+              -24.221007266125028,
+              -24.300650195796308,
+              -24.336549862010223,
+              -24.57619860894809,
+              -25.505016064266,
+              -28.939520219407193
+            ],
+            "overall_db": -24.82653437821215,
+            "first_ms": 117.13467915424548
+          },
+          {
+            "id": "behind-barrier",
+            "paths": 6,
+            "reflected": 3,
+            "diffracted": 3,
+            "level_db": [
+              -32.72669087615864,
+              -33.008008869678974,
+              -33.21655941789953,
+              -33.50890350170039,
+              -33.839914839833874,
+              -34.36825880837035,
+              -36.0865152289731,
+              -42.140044950803926
+            ],
+            "overall_db": -34.198297888116755,
+            "first_ms": 190.0068906090449
+          }
+        ],
+        "grid": {
+          "cells": 20691,
+          "reached": 20070,
+          "direct": 2632,
+          "median_db": -48.631056067561616
+        }
+      },
+      {
+        "name": "glass screen",
+        "scene_sha256": "2834080442284e61d40d188968eed4f895ada32fc7c923c8213cba53a6705bed",
+        "listeners": [
+          {
+            "id": "cafe",
+            "paths": 5,
+            "reflected": 2,
+            "diffracted": 3,
+            "level_db": [
+              -31.49329554425032,
+              -31.918931046003124,
+              -32.1483188928734,
+              -32.52542789680079,
+              -32.89429120268543,
+              -33.37830560489534,
+              -34.6895315347019,
+              -39.182412923524836
+            ],
+            "overall_db": -33.06052643935455,
+            "first_ms": 117.55637506197866
+          },
+          {
+            "id": "behind-barrier",
+            "paths": 10,
+            "reflected": 1,
+            "diffracted": 9,
+            "level_db": [
+              -33.85675999027255,
+              -35.1122294654448,
+              -36.190609807876044,
+              -36.98886124887388,
+              -37.544176089331806,
+              -38.10999512374961,
+              -39.713077785231704,
+              -45.37834760667185
+            ],
+            "overall_db": -36.91855579425613,
+            "first_ms": 190.00862455580568
+          }
+        ],
+        "grid": {
+          "cells": 20691,
+          "reached": 19913,
+          "direct": 2230,
+          "median_db": -49.60139232597708
+        }
+      },
+      {
+        "name": "taller screen",
+        "scene_sha256": "6d99c4d0a62c9cc35fc02b5a624985d1a892a2ed66b605f4047d5585d6370085",
+        "listeners": [
+          {
+            "id": "cafe",
+            "paths": 5,
+            "reflected": 2,
+            "diffracted": 3,
+            "level_db": [
+              -31.95990222149994,
+              -32.52209873327197,
+              -32.749195336355996,
+              -33.02876760904745,
+              -33.24802239412623,
+              -33.59835836376433,
+              -34.7943202345011,
+              -39.217754095883045
+            ],
+            "overall_db": -33.48418396974157,
+            "first_ms": 119.52564735277879
+          },
+          {
+            "id": "behind-barrier",
+            "paths": 10,
+            "reflected": 1,
+            "diffracted": 9,
+            "level_db": [
+              -33.963861541482494,
+              -35.285904521544964,
+              -36.371271842955615,
+              -37.12213064457695,
+              -37.62758523414469,
+              -38.15546879644576,
+              -39.73855625409978,
+              -45.391749439946196
+            ],
+            "overall_db": -37.03661074466882,
+            "first_ms": 190.16910834924462
+          }
+        ],
+        "grid": {
+          "cells": 20691,
+          "reached": 19913,
+          "direct": 2230,
+          "median_db": -49.60139232597708
+        }
+      }
+    ]
+  }
+}
