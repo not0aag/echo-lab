@@ -328,10 +328,9 @@
   ],
   "results": {
     "engine": {
-      "version": "v0.0.0-20261212014553-833d7280175f+dirty",
-      "revision": "833d7280175f9e73c1e5da12ac48796b4b404352",
-      "modified": true,
-      "go": "go1.27.5"
+      "version": "v0.0.0-20261212020128-bf9945b7e397",
+      "revision": "bf9945b7e3972a9aaef97460e7644c638842001a",
+      "go": "go1.26.0"
     },
     "variants": [
       {
