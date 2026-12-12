@@ -2,9 +2,12 @@ package experiment
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/not0aag/echo-lab/acoustics"
@@ -212,4 +215,57 @@ func byRoute(m *scene.Model, paths []acoustics.Path) map[string]acoustics.Path {
 		out[Route(m, p)] = p
 	}
 	return out
+}
+
+// Pair picks two variants to compare by name. An empty name means the
+// first variant for a and the second for b.
+func (e *Experiment) Pair(a, b string) (Variant, Variant, error) {
+	var none Variant
+	if a == "" && b == "" && len(e.Variants) < 2 {
+		return none, none, errors.New("the experiment has one variant; add another to compare against")
+	}
+	get := func(name string, def int) (Variant, error) {
+		if name == "" {
+			return e.Variants[def], nil
+		}
+		if v, ok := e.Variant(name); ok {
+			return v, nil
+		}
+		var names []string
+		for _, v := range e.Variants {
+			names = append(names, strconv.Quote(v.Name))
+		}
+		return none, fmt.Errorf("no variant %q (have %s)", name, strings.Join(names, ", "))
+	}
+	va, err := get(a, 0)
+	if err != nil {
+		return none, none, err
+	}
+	vb, err := get(b, min(1, len(e.Variants)-1))
+	if err != nil {
+		return none, none, err
+	}
+	if va.Name == vb.Name {
+		return none, none, fmt.Errorf("comparing %q with itself", va.Name)
+	}
+	return va, vb, nil
+}
+
+// Comparing simulates just variants a and b, as Pair picks them, and
+// compares them.
+func Comparing(ctx context.Context, e *Experiment, a, b string, progress Progress) (*Comparison, [2]*Outcome, error) {
+	var out [2]*Outcome
+	va, vb, err := e.Pair(a, b)
+	if err != nil {
+		return nil, out, err
+	}
+	pair := *e
+	pair.Variants = []Variant{va, vb}
+	res, err := Simulate(ctx, &pair, progress)
+	if err != nil {
+		return nil, out, err
+	}
+	out = [2]*Outcome{res[0], res[1]}
+	c, err := Compare(out[0], out[1])
+	return c, out, err
 }

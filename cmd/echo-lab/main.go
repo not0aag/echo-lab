@@ -26,13 +26,14 @@ import (
 	"os/signal"
 	"slices"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/not0aag/echo-lab/acoustics"
-	"github.com/not0aag/echo-lab/band"
 	"github.com/not0aag/echo-lab/dsp"
 	"github.com/not0aag/echo-lab/geom"
+	"github.com/not0aag/echo-lab/internal/report"
 	"github.com/not0aag/echo-lab/ir"
 	"github.com/not0aag/echo-lab/scene"
 	"github.com/not0aag/echo-lab/sim"
@@ -42,7 +43,7 @@ import (
 var version = "dev"
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	os.Exit(run(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -315,60 +316,15 @@ func cmdPaths(_ context.Context, args []string, out io.Writer) error {
 	for _, p := range paths {
 		l := p.Level()
 		fmt.Fprintf(w, "%d\t%.2f\t%.2f\t%.1f\t%.1f\t%.1f\t%s\t\n",
-			p.Order(), p.Delay*1e3, p.Length, l[1], l[4], l[6], via(m, p))
+			p.Order(), p.Delay*1e3, p.Length, l[1], l[4], l[6], report.Via(m, p))
 	}
 	return w.Flush()
 }
 
-func via(m *scene.Model, p acoustics.Path) string {
-	if p.Diffractions() > 0 {
-		return "round " + strings.Join(edgeNames(m, p), " → ")
-	}
-	if p.Order() == 0 {
-		return "direct"
-	}
-	var parts []string
-	for _, i := range p.Surfaces {
-		parts = append(parts, m.Surfaces[i].Object)
-	}
-	return strings.Join(parts, " → ")
-}
-
-func edgeNames(m *scene.Model, p acoustics.Path) []string {
-	out := []string{}
-	for _, i := range p.Edges {
-		e := m.Edges[i]
-		out = append(out, e.Object+" "+e.Label)
-	}
-	return out
-}
-
-type jsonPath struct {
-	Order   int         `json:"order"`
-	DelayMS float64     `json:"delay_ms"`
-	Length  float64     `json:"length_m"`
-	LevelDB []float64   `json:"level_db"`
-	Via     []string    `json:"via"`
-	Edges   []string    `json:"edges"`
-	Points  []geom.Vec3 `json:"points"`
-}
-
 func writePathsJSON(out io.Writer, m *scene.Model, paths []acoustics.Path) error {
-	res := struct {
-		Bands []float64  `json:"bands_hz"`
-		Paths []jsonPath `json:"paths"`
-	}{Bands: band.Centers[:], Paths: []jsonPath{}}
-	for _, p := range paths {
-		l := p.Level()
-		jp := jsonPath{Order: p.Order(), DelayMS: p.Delay * 1e3, Length: p.Length, LevelDB: l[:], Points: p.Points, Via: []string{}, Edges: edgeNames(m, p)}
-		for _, i := range p.Surfaces {
-			jp.Via = append(jp.Via, m.Surfaces[i].Object)
-		}
-		res.Paths = append(res.Paths, jp)
-	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	return enc.Encode(res)
+	return enc.Encode(report.Paths(m, paths))
 }
 
 func setup(f *flags, s *scene.Scene, m *scene.Model) (*acoustics.Solver, scene.Point, scene.Point, error) {
@@ -471,20 +427,8 @@ func cmdRender(_ context.Context, args []string, out io.Writer) error {
 	}
 	// Mix the recording to mono; the scene has one listener position, not
 	// two ears.
-	mono := make([]float64, dry.Frames())
-	for _, c := range dry.Channels {
-		for i, v := range c {
-			mono[i] += v / float64(len(dry.Channels))
-		}
-	}
-	wet := dsp.ConvolveOverlapAdd(mono, r.Samples, 1<<14)
-	gain := 1.0
-	if p := dsp.Peak(wet); p > 0.99 {
-		gain = 0.99 / p
-		for i := range wet {
-			wet[i] *= gain
-		}
-	}
+	wet := dsp.ConvolveOverlapAdd(dsp.Mono(dry), r.Samples, 1<<14)
+	gain := dsp.Headroom(0.99, wet)
 	if err := writeAudio(*dst, &dsp.Audio{Rate: dry.Rate, Channels: [][]float64{wet}}, dsp.PCM16); err != nil {
 		return err
 	}
@@ -539,26 +483,6 @@ func cmdGrid(ctx context.Context, args []string, out io.Writer) error {
 
 // writeFieldJSON stores levels in dB with null where nothing arrives.
 func writeFieldJSON(path string, fl *sim.Field, src scene.Point) (err error) {
-	type out struct {
-		Source  string     `json:"source"`
-		Min     [2]float64 `json:"min"`
-		Step    float64    `json:"step"`
-		Height  float64    `json:"height"`
-		NX      int        `json:"nx"`
-		NY      int        `json:"ny"`
-		LevelDB []*float64 `json:"level_db"`
-		Direct  []bool     `json:"direct"`
-	}
-	o := out{Source: src.ID, Min: fl.Grid.Min, Step: fl.Grid.Step, Height: fl.Grid.Height, NX: fl.NX, NY: fl.NY}
-	for _, c := range fl.Cells {
-		var p *float64
-		if l := c.Level(); !math.IsInf(l, 0) && !math.IsNaN(l) {
-			r := math.Round(l*100) / 100
-			p = &r
-		}
-		o.LevelDB = append(o.LevelDB, p)
-		o.Direct = append(o.Direct, c.Direct)
-	}
 	fh, err := os.Create(path)
 	if err != nil {
 		return err
@@ -568,7 +492,7 @@ func writeFieldJSON(path string, fl *sim.Field, src scene.Point) (err error) {
 			err = cerr
 		}
 	}()
-	return json.NewEncoder(fh).Encode(o)
+	return json.NewEncoder(fh).Encode(report.Grid(fl, src.ID))
 }
 
 func cmdSignal(_ context.Context, args []string, out io.Writer) error {

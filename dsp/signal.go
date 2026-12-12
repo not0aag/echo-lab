@@ -51,3 +51,39 @@ func Peak(x []float64) float64 {
 	}
 	return p
 }
+
+// Mono averages the channels of a into one signal.
+func Mono(a *Audio) []float64 {
+	out := make([]float64, a.Frames())
+	if len(a.Channels) == 0 {
+		return out
+	}
+	w := 1 / float64(len(a.Channels))
+	for _, c := range a.Channels {
+		for i, v := range c {
+			out[i] += v * w
+		}
+	}
+	return out
+}
+
+// Headroom turns all of sigs down by the same factor so that none peaks
+// above limit, and returns the factor. Signals already under the limit are
+// left alone and the factor is 1. Using one factor keeps the level
+// difference between the signals intact.
+func Headroom(limit float64, sigs ...[]float64) float64 {
+	p := 0.0
+	for _, s := range sigs {
+		p = max(p, Peak(s))
+	}
+	if p <= limit {
+		return 1
+	}
+	g := limit / p
+	for _, s := range sigs {
+		for i := range s {
+			s[i] *= g
+		}
+	}
+	return g
+}

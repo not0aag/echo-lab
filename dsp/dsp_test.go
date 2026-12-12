@@ -4,6 +4,7 @@ import (
 	"math"
 	"math/cmplx"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -170,5 +171,20 @@ func TestSignals(t *testing.T) {
 	s := Sweep(48000, 50, 16000, 1)
 	if len(s) != 48000 || Peak(s) > 0.5 || s[0] != 0 {
 		t.Errorf("sweep: %d samples, peak %v, first %v", len(s), Peak(s), s[0])
+	}
+}
+
+func TestMonoAndHeadroom(t *testing.T) {
+	a := &Audio{Rate: 8000, Channels: [][]float64{{1, 0.5, -1}, {0, 0.5, 1}}}
+	if got := Mono(a); !slices.Equal(got, []float64{0.5, 0.5, 0}) {
+		t.Errorf("Mono = %v", got)
+	}
+	quiet, loud := []float64{0.2, -0.4}, []float64{0.5, -2}
+	g := Headroom(0.99, quiet, loud)
+	if math.Abs(g-0.495) > 1e-15 || math.Abs(Peak(loud)-0.99) > 1e-15 || math.Abs(quiet[1]+0.198) > 1e-15 {
+		t.Errorf("gain %v, signals %v %v", g, quiet, loud)
+	}
+	if g := Headroom(0.99, quiet); g != 1 {
+		t.Errorf("a quiet signal was turned down by %v", g)
 	}
 }

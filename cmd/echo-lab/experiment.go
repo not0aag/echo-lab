@@ -14,6 +14,7 @@ import (
 
 	"github.com/not0aag/echo-lab/dsp"
 	"github.com/not0aag/echo-lab/experiment"
+	"github.com/not0aag/echo-lab/internal/report"
 	"github.com/not0aag/echo-lab/ir"
 	"github.com/not0aag/echo-lab/sim"
 )
@@ -249,18 +250,7 @@ func cmdCompare(ctx context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	a, b, err := pickVariants(e, *nameA, *nameB)
-	if err != nil {
-		return err
-	}
-	// Simulate just the two variants being compared.
-	pair := *e
-	pair.Variants = []experiment.Variant{a, b}
-	res, err := experiment.Simulate(ctx, &pair, nil)
-	if err != nil {
-		return err
-	}
-	c, err := experiment.Compare(res[0], res[1])
+	c, res, err := experiment.Comparing(ctx, e, *nameA, *nameB, nil)
 	if err != nil {
 		return err
 	}
@@ -274,38 +264,6 @@ func cmdCompare(ctx context.Context, args []string, out io.Writer) error {
 	}
 	writeComparison(out, e, c)
 	return nil
-}
-
-func pickVariants(e *experiment.Experiment, a, b string) (experiment.Variant, experiment.Variant, error) {
-	var none experiment.Variant
-	if a == "" && b == "" && len(e.Variants) < 2 {
-		return none, none, fmt.Errorf("the experiment has one variant; add another to compare against")
-	}
-	get := func(name string, def int) (experiment.Variant, error) {
-		if name == "" {
-			return e.Variants[def], nil
-		}
-		if v, ok := e.Variant(name); ok {
-			return v, nil
-		}
-		var names []string
-		for _, v := range e.Variants {
-			names = append(names, v.Name)
-		}
-		return none, fmt.Errorf("no variant %q (have %s)", name, strings.Join(names, ", "))
-	}
-	va, err := get(a, 0)
-	if err != nil {
-		return none, none, err
-	}
-	vb, err := get(b, min(1, len(e.Variants)-1))
-	if err != nil {
-		return none, none, err
-	}
-	if va.Name == vb.Name {
-		return none, none, fmt.Errorf("comparing %q with itself", va.Name)
-	}
-	return va, vb, nil
 }
 
 func writeComparison(out io.Writer, e *experiment.Experiment, c *experiment.Comparison) {
@@ -370,49 +328,9 @@ func change(d float64) string {
 }
 
 func writeComparisonJSON(out io.Writer, c *experiment.Comparison) error {
-	type listener struct {
-		ID       string                   `json:"id"`
-		Moved    bool                     `json:"moved"`
-		LevelA   []float64                `json:"level_a_db"`
-		LevelB   []float64                `json:"level_b_db"`
-		OverallA *float64                 `json:"overall_a_db"`
-		OverallB *float64                 `json:"overall_b_db"`
-		OnlyA    []experiment.PathSummary `json:"only_in_a"`
-		OnlyB    []experiment.PathSummary `json:"only_in_b"`
-		Changed  []experiment.PathChange  `json:"changed"`
-		Same     int                      `json:"unchanged"`
-	}
-	finite := func(v float64) *float64 {
-		if math.IsInf(v, 0) || math.IsNaN(v) {
-			return nil
-		}
-		return &v
-	}
-	res := struct {
-		A         string               `json:"a"`
-		B         string               `json:"b"`
-		ChangesA  []string             `json:"changes_a"`
-		ChangesB  []string             `json:"changes_b"`
-		Listeners []listener           `json:"listeners"`
-		Grid      *experiment.GridDiff `json:"grid,omitempty"`
-	}{A: c.A, B: c.B, ChangesA: c.OpsA, ChangesB: c.OpsB, Listeners: []listener{}, Grid: c.Grid}
-	for _, l := range c.Listeners {
-		res.Listeners = append(res.Listeners, listener{
-			ID: l.ID, Moved: l.Moved, LevelA: l.LevelA, LevelB: l.LevelB,
-			OverallA: finite(l.OverallA), OverallB: finite(l.OverallB),
-			OnlyA: nonNil(l.Lost), OnlyB: nonNil(l.New), Changed: nonNil(l.Changed), Same: l.Same,
-		})
-	}
 	enc := json.NewEncoder(out)
 	enc.SetIndent("", "  ")
-	return enc.Encode(res)
-}
-
-func nonNil[T any](s []T) []T {
-	if s == nil {
-		return []T{}
-	}
-	return s
+	return enc.Encode(report.Compare(c))
 }
 
 // renderAB plays one dry recording through both variants at one listener.
@@ -428,12 +346,7 @@ func renderAB(out io.Writer, a, b *experiment.Outcome, listener, in, prefix stri
 	if err != nil {
 		return fmt.Errorf("%s: %w", in, err)
 	}
-	mono := make([]float64, dry.Frames())
-	for _, c := range dry.Channels {
-		for i, v := range c {
-			mono[i] += v / float64(len(dry.Channels))
-		}
-	}
+	mono := dsp.Mono(dry)
 	var wet [2][]float64
 	for k, o := range []*experiment.Outcome{a, b} {
 		idx := -1
@@ -457,14 +370,8 @@ func renderAB(out io.Writer, a, b *experiment.Outcome, listener, in, prefix stri
 		}
 		wet[k] = dsp.ConvolveOverlapAdd(mono, r.Samples, 1<<14)
 	}
-	gain := 1.0
-	if p := max(dsp.Peak(wet[0]), dsp.Peak(wet[1])); p > 0.99 {
-		gain = 0.99 / p
-	}
+	gain := dsp.Headroom(0.99, wet[0], wet[1])
 	for k, suffix := range []string{"-a.wav", "-b.wav"} {
-		for i := range wet[k] {
-			wet[k][i] *= gain
-		}
 		if err := writeAudio(prefix+suffix, &dsp.Audio{Rate: dry.Rate, Channels: [][]float64{wet[k]}}, dsp.PCM16); err != nil {
 			return err
 		}
