@@ -201,8 +201,9 @@ the outline left out, so a podium and the tower on it get their own heights. Cou
 refused rather than left to hear nothing.
 
 No map data is kept in this repository. The `toronto` workflow, run by hand from the Actions tab,
-downloads a box of a few blocks, imports it, runs `paths`, `grid` and `waves` on it and hands back
-the scene and the results as a download that expires after a week. OpenStreetMap data is
+downloads a box of a few blocks and imports it. Given a source and a listener, it also runs
+`paths`, `grid` and `waves` on the scene. It hands everything back as a download that expires
+after a week. OpenStreetMap data is
 © OpenStreetMap contributors under the [Open Database License](https://www.openstreetmap.org/copyright).
 A scene made from it is a derived database under the same licence, so the importer writes that
 notice into the scene file and the workflow adds it to everything it hands back.
