@@ -89,14 +89,14 @@ func (j *job) update(f func(*Status)) {
 	j.changed = make(chan struct{})
 }
 
+// finish stores the output and the final state under one lock, so anyone
+// who sees the final state also sees the output.
 func (j *job) finish(state State, msg string, out output) {
 	now := time.Now().UTC()
 	j.update(func(st *Status) {
+		j.out = out
 		st.State, st.Error, st.Finished = state, msg, &now
 	})
-	j.mu.Lock()
-	j.out = out
-	j.mu.Unlock()
 }
 
 var (

@@ -557,7 +557,7 @@ func TestDragging(t *testing.T) {
 	id := c.upload(canyonFile)
 	before := runtime.NumGoroutine()
 	var last Status
-	for i := range 200 {
+	for i := range 2000 {
 		req := map[string]any{"kind": "grid", "scene": id, "key": "listener", "grid": map[string]any{"step": 2 + float64(i%7)}}
 		last = c.submit(req)
 	}
@@ -627,6 +627,42 @@ func TestPanicFailsTheJob(t *testing.T) {
 	// The worker survived.
 	ok, _ := c.api.jobs.submit("test", "", func(context.Context, progressFunc) (output, error) { return output{}, nil })
 	c.waitFor(ok.st.ID, Done)
+}
+
+// TestResultIsThereWhenDone asks for each result the moment its job says
+// it is done. The output used to be stored just after the final state, so
+// a quick client could get an empty 200.
+func TestResultIsThereWhenDone(t *testing.T) {
+	c := start(t, Config{})
+	for i := range 200 {
+		want := fmt.Sprintf(`{"n":%d}`, i)
+		j, err := c.api.jobs.submit("test", "", func(context.Context, progressFunc) (output, error) {
+			return output{body: []byte(want), contentType: "application/json"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var id string
+		for {
+			st, changed := j.status()
+			if st.State == Done {
+				id = st.ID
+				break
+			}
+			<-changed
+		}
+		j.mu.Lock()
+		got := string(j.out.body)
+		j.mu.Unlock()
+		if got != want {
+			t.Fatalf("job %d is done but has output %q", i, got)
+		}
+		if i%50 == 0 {
+			if status, body := c.do("GET", "/api/jobs/"+id+"/result", nil); status != http.StatusOK || string(body) != want {
+				t.Fatalf("job %d: %d %q", i, status, body)
+			}
+		}
+	}
 }
 
 func TestCloseEndsStreams(t *testing.T) {
