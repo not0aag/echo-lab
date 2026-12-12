@@ -203,6 +203,39 @@ The path over the top is 11 dB quieter at 4 kHz than at 125 Hz. `-diffraction 0`
 `echo-lab help` lists every command, and `echo-lab COMMAND -h` its flags. The higher the
 `-order`, the more bounces are followed; the default is 2.
 
+## In the browser
+
+```sh
+./echo-lab serve -open
+```
+
+That starts the engine on your own machine and opens a page that draws the scene from above.
+Drag the listener and the paths are recomputed as it moves, each one coloured by how many times
+it bounced. Hover a row in the path table to pick that path out on the plan. Compute a level map
+at the step you choose and it is laid under the buildings, with progress shown while the grid
+runs and a Cancel button. Clap plays a hand clap at the source as it would sound at the listener,
+echoes and all. Far away it would be too quiet to hear, so it is turned up, and the page says by
+how much compared with the clap heard from 1 m.
+
+<p align="center">
+  <img src="docs/images/plan-view.svg" alt="The page's plan view of the invented street: dark building footprints labelled with their heights, a level map in blues underneath, and the paths from the busker to the cafe drawn in teal and orange, with the reflection points marked on the facades." width="100%">
+</p>
+
+That picture is drawn by the page's own plan code from a real level map and the cafe's paths,
+so it is what the page shows rather than a mock-up. CI redraws it and fails if it changed. The
+page opens either example scene or any `.echo.json` file you pick, which is read in the browser
+and sent only to the local server. It works in light and dark mode.
+
+The page is TypeScript, bundled with esbuild and embedded into the binary with `go:embed`, so
+the one executable is the whole app. There is no inline script or style, and it is served under
+a content security policy that only lets it talk to the server it came from. Go does all of the
+computing; the browser draws, and plays the clap with Web Audio.
+
+I also built the engine for WebAssembly to see whether the page could run without a server.
+It gives the same paths to 1e-9 and the same levels to 0.01 dB, but runs 2 to 4.4 times slower
+per core and on one core only, so a level map that takes 0.3 s natively takes about 3 s.
+The page stays on the local server. The measurements are in [`docs/wasm.md`](docs/wasm.md).
+
 ## Compare two versions of a street
 
 Would a glass screen in front of the cafe keep the busker out? An experiment file answers that
@@ -268,8 +301,9 @@ the Go version and the commit of the build, never a local path or any audio.
 
 ## Local API
 
-`echo-lab serve` runs the engine behind an HTTP API on your own machine, for a browser front end
-to come. It listens on 127.0.0.1 only, keeps everything in memory and sends nothing anywhere.
+`echo-lab serve` runs the engine behind an HTTP API on your own machine. The page above uses
+it, and so can anything else. It listens on 127.0.0.1 only, keeps everything in memory and sends
+nothing anywhere.
 
 ```sh
 ./echo-lab serve
@@ -280,7 +314,8 @@ curl -s -X POST -H 'Content-Type: application/json' \
 That returns the scene's ID, a hash of its contents, so sending the same scene twice gives the
 same ID. Quick questions are answered straight away: `POST /api/scenes/ID/paths` with
 `{"listener": "cafe"}` or `{"position": [10, 6, 1.5]}` returns the paths, and `/impulse` returns
-the impulse response as a WAV file. Anything bigger runs as a job:
+the impulse response as a WAV file. `/listen` returns the clap the page plays. Anything bigger
+runs as a job:
 
 ```sh
 curl -s -X POST -H 'Content-Type: application/json' \
@@ -302,7 +337,8 @@ data: {"id":"1c5f9432711105bb","kind":"grid","key":"map","state":"done","stage":
 That grid is 82,181 listener positions and took 1.2 s on the 4-core machine the benchmarks below
 came from. Progress arrives as server-sent events, `DELETE` cancels, and `/result` returns the
 level map. Experiments and comparisons run the same way and return the experiment file with its
-results, or the comparison. A job sent with the same `key` as an unfinished one replaces it, so
+results, or the comparison. A grid job also has `/map.png`, the level map as a picture with
+transparent cells where nothing arrives. A job sent with the same `key` as an unfinished one replaces it, so
 a front end that resubmits while you drag a listener never leaves old work holding the CPU.
 
 The server refuses requests addressed to any host name but localhost, so a web page cannot reach
@@ -313,7 +349,7 @@ limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
 
 ## Engineering notes
 
-There are 100 tests, 4 fuzz targets and 11 benchmarks. The physics tests compare against closed
+There are 110 Go tests, 4 fuzz targets and 11 benchmarks, and 28 tests for the page. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
@@ -342,10 +378,22 @@ newest finishes and that no goroutines are left behind. Others cancel a job mid-
 server down with an event stream open, fill the queue, and make a job panic to check that only
 that job fails.
 
+The page's tests start the real server and run the built page in jsdom against it: open a
+scene, drag the listener, hover a path, compute a map, switch scenes, play the clap. Others drive
+the API from TypeScript, including replacing and cancelling jobs, and check the event stream
+parser on input split at every point, the plan drawing, and that the WebAssembly build agrees
+with the server. Writing them turned up two bugs in the server. An empty scene had infinite bounds, which
+JSON cannot hold, so the upload answered with an empty body. And a job set its state to done a
+moment before it stored its result, so a quick client could get an empty result; CI hit that
+once, and a test now reproduces it on the old code.
+
 CI runs on Linux, macOS and Windows with Go 1.26 and 1.27: gofmt, vet, tests, the race detector,
 a rerun of the saved cafe experiment, staticcheck, govulncheck, `go mod tidy` and `go mod
 verify`, 30 seconds of each fuzzer, both numpy cross-checks, and a check that the README figures
-still match the code. Actions are pinned to commit hashes and the workflow can only read the
+still match the code. The page is type-checked, rebuilt and compared with the committed copy,
+and its tests run against a freshly built server. Release builds for Linux on x86-64, macOS on
+Apple silicon and Windows on x86-64, the three platforms the tests run on, are made with
+GoReleaser and each is started on its own system in CI. Actions are pinned to commit hashes and the workflow can only read the
 repository.
 
 The benchmarks in [`docs/benchmarks.txt`](docs/benchmarks.txt) were run on a 4-core Intel Xeon
@@ -363,6 +411,8 @@ from that file.
   reflection is a perfect mirror with no scattering.
 - Sources radiate equally in all directions, the ground is a hard surface with absorption rather
   than porous soil, and there is no wind or temperature gradient.
+- The page needs `echo-lab serve` running. The WebAssembly build works but is too slow on one
+  core to replace it, see [`docs/wasm.md`](docs/wasm.md).
 - Both example scenes are made up. Importing real buildings is planned.
 - The ray-guided search found every path in the examples, but a small surface far away can slip
   between its rays. `-search exhaustive` is complete and slower.
@@ -381,11 +431,14 @@ from that file.
 | `sim/` | Listener grids computed in parallel |
 | `experiment/` | Experiment files, scene changes, comparisons and the reproduction check |
 | `internal/server/` | The local HTTP API, its job queue and event streams |
+| `web/` | The browser page in TypeScript, its tests, and the built copy that is embedded |
+| `cmd/echo-wasm/` | The engine built for WebAssembly, for the measurements in `docs/wasm.md` |
+| `internal/colour/` | The colour scales shared by the figures, the map picture and the page |
 | `internal/report/` | The JSON shapes shared by the command line and the API |
 | `cmd/echo-lab/` | The command line tool |
 | `internal/figures/` | Draws every image on this page |
 | `validation/` | The two numpy cross-checks and their test scenes |
-| `examples/` | Two invented scenes and the cafe screen experiment |
+| `examples/` | Two invented scenes and the cafe screen experiment, embedded for the page |
 
 ## Licence
 

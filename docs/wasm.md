@@ -93,9 +93,12 @@ env -i HOME="$HOME" PATH="$(go env GOROOT)/lib/wasm:$PATH" GOOS=js GOARCH=wasm \
 
 ## What would change the answer
 
-- **A public demo with no install.** Then wasm is the only way, and a 50 ms query is fine for
-  clicking, if not for dragging. The module is ready for that.
-- **Threads.** Go's wasm port runs on one thread. A grid could be split over Web Workers, each
-  with its own instance, at the cost of loading the module once per worker.
-- **A cheaper candidate search for dragging.** Reusing the last position's candidates while the
-  listener moves a short way would cut most of the per-query cost, natively too.
+A public demo with no install would change it. Then wasm is the only way, and a 50 ms query is
+fine for clicking, if not for dragging. The module is ready for that.
+
+Go's wasm port runs on one thread. A grid could be split over Web Workers, each with its own
+instance, at the cost of loading the module once per worker.
+
+Dragging would get cheaper with a smaller candidate search: reusing the last position's
+candidates while the listener moves a short way would cut most of the per-query cost, natively
+too.

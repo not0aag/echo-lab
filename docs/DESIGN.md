@@ -296,11 +296,50 @@ The A/B audio from `compare` is written to files you name and never stored in th
 | `GET /api/jobs/{id}/events` | Server-sent events until the job ends |
 | `DELETE /api/jobs/{id}` | Cancel a job |
 | `GET /api/jobs/{id}/result` | The level map, experiment file or comparison |
+| `GET /api/jobs/{id}/map.png` | A grid job's level map as a picture |
+| `POST /api/scenes/{id}/listen` | A synthetic clap at the source, heard at a listener, as a WAV file |
+| `GET /api/examples`, `GET /api/examples/{name}` | The example scenes built into the binary |
+| `GET /` and the page's files | The browser page, when the binary was built with it |
 
 Request bodies use the same names as experiment files (`source`, `solver`, `air`, `grid`), and
 anything left out keeps the engine default. Unknown fields, and fields that do not apply to the
 kind of job asked for, are errors. Every error is `{"error": {"code": ..., "message": ...}}` with
 a stable code and a sentence for people.
+
+### The map picture and the clap
+
+`map.png` draws a finished grid north up, one pixel per cell, on the same sequential blue scale
+as the figures, with `theme=dark` for the dark page and `lo` and `hi` in dB to fix the ends of the
+scale (by default -65 to -15 dB, the range the colour bar shows). Cells that no path reaches are
+transparent, so the page shows its own hatching through them. The scale lives in
+`internal/colour`, and a Go test reads the page's TypeScript to check that its copy of the stops
+and the range is the same.
+
+`listen` convolves a synthetic hand clap with the impulse response at the listener and scales it
+to a peak of 0.5. Spreading alone puts a listener 60 m away 36 dB below the level at 1 m, which
+would be too quiet to play, so the gain is reported in an `Echo-Gain-dB` header. With `"dry":
+true` it returns the clap alone, scaled the same way; the difference between the two gains is
+how much quieter the street makes it, and the page says so next to the play button.
+
+### The page
+
+The page is TypeScript in `web/src`, bundled by esbuild into `web/dist`, which is committed and
+embedded with `go:embed`. A Go build therefore needs no Node, and CI checks that the committed
+bundle matches its source. Files are served from an `fs.FS` with a fixed table of content types,
+because the platform's MIME table differs: on the Windows CI runners `.js` came out as
+`application/javascript`. Anything not in the table is a JSON 404.
+
+The page's responses carry their own content security policy: scripts, styles, fonts and
+fetches from the same origin only, images and audio also from `blob:` URLs, no frames, no forms,
+no base URL. There is no inline script, style attribute or event handler, which a Go test checks
+on the built HTML. API responses keep `default-src 'none'`.
+
+Dragging the listener sends at most one paths request at a time. A move made while one is in
+flight sets a flag, and the newest position is sent when the reply arrives, so a fast drag costs
+one request per round trip rather than one per pointer event. The level map runs as a job keyed
+`map`, so asking again replaces the old job instead of queuing behind it. An event stream that
+drops before the job ends is reopened up to five times. Every event is the whole status with its
+sequence number, so the page skips anything it has already seen and loses nothing.
 
 ### Who may talk to it
 
