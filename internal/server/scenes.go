@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -386,6 +387,62 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request) {
 	wet := dsp.ConvolveOverlapAdd(dsp.Mono(dry), resp.Samples, 1<<14)
 	dsp.Headroom(0.99, wet)
 	writeWAV(w, "rendered.wav", &dsp.Audio{Rate: dry.Rate, Channels: [][]float64{wet}}, dsp.PCM16)
+}
+
+type listenRequest struct {
+	solve
+	point
+	Dry bool `json:"dry"`
+}
+
+// listenPeak is the peak a clip from /listen is scaled to, about -6 dBFS.
+const listenPeak = 0.5
+
+// listen renders a synthetic hand clap at the source as heard at the
+// listener, ready to play. Far listeners are very quiet, so the clip is
+// scaled to a fixed peak and the gain that took is sent in the
+// Echo-Gain-dB header, so a page can say how much it was turned up. With
+// dry set it returns the clap itself, scaled the same way, for comparison.
+func (s *Server) listen(w http.ResponseWriter, r *http.Request) {
+	st, ok := s.lookup(w, r)
+	if !ok {
+		return
+	}
+	req := listenRequest{solve: defaultSolve()}
+	if !decode(w, r, requestBytes, &req) {
+		return
+	}
+	const rate = 48000
+	clip := dsp.Clap(rate)
+	if !req.Dry {
+		paths, ok := s.trace(w, r, st, req.solve, req.point)
+		if !ok {
+			return
+		}
+		if len(paths) == 0 {
+			fail(w, http.StatusUnprocessableEntity, "silent", "no sound reaches the listener with these settings")
+			return
+		}
+		o := ir.DefaultOptions()
+		o.Rate = rate
+		resp, err := ir.Synthesize(paths, o)
+		if err != nil {
+			fail(w, http.StatusUnprocessableEntity, "impulse", "%v", err)
+			return
+		}
+		clip = dsp.ConvolveFFT(clip, resp.Samples)
+	}
+	p := dsp.Peak(clip)
+	if p == 0 {
+		fail(w, http.StatusUnprocessableEntity, "silent", "the clip is silent")
+		return
+	}
+	g := listenPeak / p
+	for i := range clip {
+		clip[i] *= g
+	}
+	w.Header().Set("Echo-Gain-dB", strconv.FormatFloat(20*math.Log10(g), 'f', 1, 64))
+	writeWAV(w, "listen.wav", &dsp.Audio{Rate: rate, Channels: [][]float64{clip}}, dsp.PCM16)
 }
 
 func writeWAV(w http.ResponseWriter, name string, a *dsp.Audio, f dsp.SampleFormat) {

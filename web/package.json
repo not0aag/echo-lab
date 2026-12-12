@@ -1,0 +1,18 @@
+{
+  "name": "echo-lab-web",
+  "private": true,
+  "type": "module",
+  "description": "The browser front end that echo-lab serve embeds.",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "tsc --noEmit -p .",
+    "test": "node --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^22.19.0",
+    "esbuild": "0.28.2",
+    "jsdom": "^31.2.0",
+    "typescript": "7.0.2"
+  }
+}

@@ -6,13 +6,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/color"
+	"image/png"
+	"math"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/not0aag/echo-lab/acoustics"
 	"github.com/not0aag/echo-lab/experiment"
+	"github.com/not0aag/echo-lab/internal/colour"
 	"github.com/not0aag/echo-lab/internal/report"
 	"github.com/not0aag/echo-lab/sim"
 )
@@ -167,7 +172,9 @@ func (s *Server) gridJob(req *jobRequest) (work, error) {
 		if err != nil {
 			return output{}, err
 		}
-		return jsonOutput(report.Grid(f, src.ID), "")
+		out, err := jsonOutput(report.Grid(f, src.ID), "")
+		out.field = f
+		return out, err
 	}, nil
 }
 
@@ -389,4 +396,58 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+}
+
+// levelMap draws a finished grid job as a PNG, one pixel per cell, north
+// up, on the same colour scale as the figures in the docs. Cells no path
+// reaches are transparent, so the page can draw its own pattern there.
+func (s *Server) levelMap(w http.ResponseWriter, r *http.Request) {
+	j, ok := s.job(w, r)
+	if !ok {
+		return
+	}
+	if st, _ := j.status(); st.State != Done {
+		fail(w, http.StatusConflict, "not_ready", "the job is %s", st.State)
+		return
+	}
+	j.mu.Lock()
+	f := j.out.field
+	j.mu.Unlock()
+	if f == nil {
+		fail(w, http.StatusNotFound, "no_map", "only grid jobs have a level map")
+		return
+	}
+	q := r.URL.Query()
+	stops := colour.SeqBlue
+	switch q.Get("theme") {
+	case "", "light":
+	case "dark":
+		stops = colour.SeqDark
+	default:
+		fail(w, http.StatusBadRequest, "bad_theme", "theme %q is not light or dark", q.Get("theme"))
+		return
+	}
+	lo, hi := colour.LevelLo, colour.LevelHi
+	for name, dst := range map[string]*float64{"lo": &lo, "hi": &hi} {
+		if v := q.Get(name); v != "" {
+			x, err := strconv.ParseFloat(v, 64)
+			if err != nil || math.IsNaN(x) || x < -200 || x > 50 {
+				fail(w, http.StatusBadRequest, "bad_range", "%s=%q is not a level between -200 and 50 dB", name, v)
+				return
+			}
+			*dst = x
+		}
+	}
+	if lo >= hi {
+		fail(w, http.StatusBadRequest, "bad_range", "lo (%g dB) must be below hi (%g dB)", lo, hi)
+		return
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, colour.Heat(f, colour.Level(stops, lo, hi, color.RGBA{}))); err != nil {
+		fail(w, http.StatusInternalServerError, "internal", "%v", err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Content-Length", strconv.Itoa(buf.Len()))
+	_, _ = w.Write(buf.Bytes())
 }

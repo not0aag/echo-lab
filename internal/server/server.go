@@ -5,11 +5,14 @@
 // nothing on disk.
 //
 // Quick requests (a scene summary, the paths to one listener, an impulse
-// response) are answered directly. Grids, experiments and comparisons run
+// response, a clap to listen to) are answered directly. Grids, experiments and comparisons run
 // as jobs on a small fixed pool, report progress as server-sent events and
 // can be cancelled. A new job with the same key as an older one replaces
 // it, so a client that resubmits as the user drags a listener never has
 // stale work holding the CPU.
+//
+// Given the built page in Config.UI, it also serves the browser front end
+// at /, under its own content security policy.
 package server
 
 import (
@@ -18,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net"
@@ -50,6 +54,8 @@ type Config struct {
 	MaxAudioSeconds float64
 	// Logger receives one line per request. Nil means no logging.
 	Logger *slog.Logger
+	// UI is the browser front end, served at /. Nil serves only the API.
+	UI fs.FS
 }
 
 func (c Config) withDefaults() Config {
@@ -105,9 +111,17 @@ func New(cfg Config) *Server {
 	mux.HandleFunc("DELETE /api/jobs/{id}", s.cancelJob)
 	mux.HandleFunc("GET /api/jobs/{id}/events", s.events)
 	mux.HandleFunc("GET /api/jobs/{id}/result", s.result)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc("GET /api/jobs/{id}/map.png", s.levelMap)
+	mux.HandleFunc("POST /api/scenes/{id}/listen", s.listen)
+	mux.HandleFunc("GET /api/examples", s.listExamples)
+	mux.HandleFunc("GET /api/examples/{name}", s.example)
+	notFound := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusNotFound, "not_found", "no such endpoint: %s %s", r.Method, r.URL.Path)
 	})
+	mux.Handle("/", notFound)
+	if cfg.UI != nil {
+		mux.Handle("GET /", ui(cfg.UI))
+	}
 
 	cop := http.NewCrossOriginProtection()
 	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

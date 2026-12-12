@@ -6,11 +6,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -763,4 +767,133 @@ func ExampleCheckAddr() {
 	// Output:
 	// <nil>
 	// 0.0.0.0:8321 is not a loopback address; use 127.0.0.1 or localhost
+}
+
+func TestLevelMap(t *testing.T) {
+	c := start(t, Config{})
+	id := c.upload(canyonFile)
+	st := c.submit(map[string]any{"kind": "grid", "scene": id, "grid": map[string]any{"step": 4}})
+	status, body := c.do("GET", "/api/jobs/"+st.ID+"/map.png", nil)
+	if status != http.StatusOK && status != http.StatusConflict {
+		t.Fatalf("map of an unfinished job: %d %s", status, body)
+	}
+	c.waitFor(st.ID, Done)
+	_, body = c.do("GET", "/api/jobs/"+st.ID+"/result", nil)
+	var f report.Field
+	if err := json.Unmarshal(body, &f); err != nil {
+		t.Fatal(err)
+	}
+	decode := func(query string) *image.NRGBA {
+		t.Helper()
+		status, body := c.do("GET", "/api/jobs/"+st.ID+"/map.png"+query, nil)
+		want(t, status, body, http.StatusOK, "")
+		img, err := png.Decode(bytes.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, ok := img.(*image.NRGBA)
+		if !ok {
+			n = image.NewNRGBA(img.Bounds())
+			for y := range img.Bounds().Dy() {
+				for x := range img.Bounds().Dx() {
+					n.Set(x, y, img.At(x, y))
+				}
+			}
+		}
+		return n
+	}
+	light := decode("")
+	if b := light.Bounds(); b.Dx() != f.NX || b.Dy() != f.NY {
+		t.Fatalf("map is %v for a %d×%d grid", b, f.NX, f.NY)
+	}
+	// Cells no path reaches are see-through, every other cell is opaque,
+	// and louder cells are darker on the light scale.
+	quiet, loud := -1, -1
+	for k, l := range f.LevelDB {
+		i, j := k%f.NX, k/f.NX
+		a := light.NRGBAAt(i, f.NY-1-j).A
+		if (l == nil) != (a == 0) {
+			t.Fatalf("cell %d,%d: level %v, alpha %d", i, j, l, a)
+		}
+		if l == nil {
+			continue
+		}
+		if quiet < 0 || *l < *f.LevelDB[quiet] {
+			quiet = k
+		}
+		if loud < 0 || *l > *f.LevelDB[loud] {
+			loud = k
+		}
+	}
+	lum := func(img *image.NRGBA, k int) int {
+		p := img.NRGBAAt(k%f.NX, f.NY-1-k/f.NX)
+		return int(p.R) + int(p.G) + int(p.B)
+	}
+	if lum(light, loud) >= lum(light, quiet) {
+		t.Error("the loudest cell is not darker than the quietest on the light scale")
+	}
+	if dark := decode("?theme=dark&lo=-70&hi=-10"); lum(dark, loud) <= lum(dark, quiet) {
+		t.Error("the loudest cell is not lighter than the quietest on the dark scale")
+	}
+	for query, code := range map[string]string{
+		"?theme=sepia":    "bad_theme",
+		"?lo=-10&hi=-20":  "bad_range",
+		"?lo=quiet":       "bad_range",
+		"?hi=NaN":         "bad_range",
+		"?lo=-1e9&hi=-10": "bad_range",
+	} {
+		status, body := c.do("GET", "/api/jobs/"+st.ID+"/map.png"+query, nil)
+		want(t, status, body, http.StatusBadRequest, code)
+	}
+	ex := c.submit(map[string]any{"kind": "experiment", "experiment": smallExperiment(t)})
+	c.waitFor(ex.ID, Done)
+	status, body = c.do("GET", "/api/jobs/"+ex.ID+"/map.png", nil)
+	want(t, status, body, http.StatusNotFound, "no_map")
+}
+
+func TestListen(t *testing.T) {
+	c := start(t, Config{})
+	id := c.upload(canyonFile)
+	get := func(body string) (*dsp.Audio, float64) {
+		t.Helper()
+		req, _ := http.NewRequest("POST", c.base+"/api/scenes/"+id+"/listen", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: status %d", body, resp.StatusCode)
+		}
+		a, err := dsp.ReadWAV(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g, err := strconv.ParseFloat(resp.Header.Get("Echo-Gain-dB"), 64)
+		if err != nil {
+			t.Fatalf("gain header %q", resp.Header.Get("Echo-Gain-dB"))
+		}
+		return a, g
+	}
+	dry, dryGain := get(`{"dry":true}`)
+	near, nearGain := get(`{"listener":"cafe"}`)
+	far, farGain := get(`{"position":[80,45,1.5]}`)
+	for _, a := range []*dsp.Audio{dry, near, far} {
+		if a.Rate != 48000 || math.Abs(dsp.Peak(a.Channels[0])-listenPeak) > 1e-3 {
+			t.Errorf("clip at %d Hz peaking at %v, want 48000 Hz and %v", a.Rate, dsp.Peak(a.Channels[0]), listenPeak)
+		}
+	}
+	if near.Frames() <= dry.Frames() {
+		t.Error("the clap heard in the street is no longer than the dry clap")
+	}
+	// The garage shadow is much quieter than the café, so it needs more
+	// gain; the dry clap needs about none.
+	if !(farGain > nearGain+10 && nearGain > dryGain+20) {
+		t.Errorf("gains: dry %.1f, café %.1f, behind the garage %.1f dB", dryGain, nearGain, farGain)
+	}
+	status, body := c.do("POST", "/api/scenes/"+id+"/listen", `{"position":[10,6,1.5],"solver":{"max_length_m":5}}`)
+	want(t, status, body, http.StatusUnprocessableEntity, "silent")
+	status, body = c.do("POST", "/api/scenes/"+id+"/listen", `{"listener":"cafe","position":[1,2,3]}`)
+	want(t, status, body, http.StatusBadRequest, "bad_listener")
 }

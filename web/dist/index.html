@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>echo-lab</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <h1>echo-lab</h1>
+  <label>Scene
+    <select id="scene"></select>
+  </label>
+  <label class="file">Open a scene file…
+    <input id="file" type="file" accept=".json,application/json">
+  </label>
+  <label>Source
+    <select id="source"></select>
+  </label>
+  <span id="engine" class="soft"></span>
+</header>
+
+<main>
+  <section id="stage" aria-label="Plan view">
+    <div id="plan"></div>
+    <p id="hint" class="hint">Drag the listener, or click anywhere on the plan to listen there.</p>
+    <p id="error" class="error" role="alert" hidden></p>
+  </section>
+
+  <aside>
+    <section>
+      <h2>Listener</h2>
+      <div class="row">
+        <select id="listener" aria-label="Listener"></select>
+        <label class="inline">Height <input id="height" type="number" min="0.1" max="100" step="0.1" value="1.5"> m</label>
+      </div>
+      <p id="where" class="soft"></p>
+      <div class="level">
+        <span id="overall" class="big">–</span>
+        <span id="count" class="soft"></span>
+      </div>
+      <div class="row">
+        <button id="clap" type="button">Clap here</button>
+        <button id="dry" type="button" class="quiet">Dry clap</button>
+      </div>
+      <p id="gain" class="soft small"></p>
+    </section>
+
+    <section>
+      <h2>Paths</h2>
+      <p class="legend small" id="path-legend"></p>
+      <div class="table-wrap">
+        <table id="paths">
+          <thead><tr><th></th><th>Route</th><th class="num">Arrives</th><th class="num">Level</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Level map</h2>
+      <div class="row">
+        <label class="inline">Cell size
+          <select id="step">
+            <option value="4">4 m</option>
+            <option value="2" selected>2 m</option>
+            <option value="1">1 m</option>
+            <option value="0.5">0.5 m</option>
+          </select>
+        </label>
+        <button id="map" type="button">Compute map</button>
+        <button id="cancel" type="button" class="quiet" hidden>Cancel</button>
+      </div>
+      <progress id="progress" max="1" value="0" hidden></progress>
+      <p id="map-status" class="soft small"></p>
+      <div id="colourbar" hidden>
+        <div class="bar"></div>
+        <div class="ticks"><span id="lo"></span><span>dB</span><span id="hi"></span></div>
+        <p class="small soft"><span class="hatch"></span> no path reaches here</p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Solver</h2>
+      <div class="row">
+        <label class="inline">Reflections <input id="order" type="number" min="0" max="4" value="2"></label>
+        <label class="inline">Bends <input id="bends" type="number" min="0" max="2" value="2"></label>
+      </div>
+    </section>
+
+    <section>
+      <h2>Scene</h2>
+      <p id="scene-info" class="soft small"></p>
+      <ul id="warnings" class="small"></ul>
+    </section>
+  </aside>
+</main>
+</body>
+</html>

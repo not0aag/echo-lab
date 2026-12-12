@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/not0aag/echo-lab/dsp"
 	"github.com/not0aag/echo-lab/internal/server"
+	"github.com/not0aag/echo-lab/web"
 )
 
 const canyon = "../../examples/canyon.echo.json"
@@ -213,14 +215,18 @@ func TestServe(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var out lockedBuffer
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, ln, server.Config{Logger: slog.New(slog.NewTextHandler(&out, nil))}, &out) }()
-	resp, err := http.Get("http://" + ln.Addr().String() + "/api/version")
-	if err != nil {
-		t.Fatal(err)
-	}
-	resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("version: %s", resp.Status)
+	cfg := server.Config{Logger: slog.New(slog.NewTextHandler(&out, nil)), UI: web.Files()}
+	go func() { done <- serve(ctx, ln, cfg, &out) }()
+	for path, want := range map[string]string{"/api/version": `"go":`, "/": "<title>echo-lab</title>", "/app.js": "", "/style.css": ".plan"} {
+		resp, err := http.Get("http://" + ln.Addr().String() + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), want) {
+			t.Errorf("%s: %s, %.80q", path, resp.Status, body)
+		}
 	}
 	cancel()
 	select {

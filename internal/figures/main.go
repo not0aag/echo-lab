@@ -22,6 +22,7 @@ import (
 	"github.com/not0aag/echo-lab/band"
 	"github.com/not0aag/echo-lab/dsp"
 	"github.com/not0aag/echo-lab/geom"
+	"github.com/not0aag/echo-lab/internal/colour"
 	"github.com/not0aag/echo-lab/ir"
 	"github.com/not0aag/echo-lab/scene"
 	"github.com/not0aag/echo-lab/sim"
@@ -154,28 +155,12 @@ func marker(s *svg, p plan, v geom.Vec3, fill, name string, dark bool) {
 	}
 }
 
-// heatImage draws one pixel per grid cell, north up.
-func heatImage(f *sim.Field, colour func(sim.Cell) color.RGBA) *image.RGBA {
-	img := image.NewRGBA(image.Rect(0, 0, f.NX, f.NY))
-	for j := range f.NY {
-		for i := range f.NX {
-			img.SetRGBA(i, f.NY-1-j, colour(f.At(i, j)))
-		}
-	}
-	return img
-}
+var heatImage = colour.Heat
 
-const levelLo, levelHi = -65.0, -15.0
+const levelLo, levelHi = colour.LevelLo, colour.LevelHi
 
 func levelColour(stops []string, none color.RGBA) func(sim.Cell) color.RGBA {
-	return func(c sim.Cell) color.RGBA {
-		l := c.Level()
-		if math.IsInf(l, -1) {
-			return none
-		}
-		k := ramp(stops, (l-levelLo)/(levelHi-levelLo))
-		return color.RGBA{k[0], k[1], k[2], 255}
-	}
+	return colour.Level(stops, levelLo, levelHi, none)
 }
 
 func banner(l loaded, f *sim.Field) {

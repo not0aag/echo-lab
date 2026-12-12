@@ -9,6 +9,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/not0aag/echo-lab/sim"
 )
 
 // State is where a job is in its life.
@@ -51,7 +53,8 @@ type Status struct {
 type output struct {
 	body        []byte
 	contentType string
-	filename    string // for Content-Disposition, if the result is a file to save
+	filename    string     // for Content-Disposition, if the result is a file to save
+	field       *sim.Field // a grid job's levels, for its map
 }
 
 type progressFunc func(stage string, done, total int)

@@ -4,10 +4,10 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"github.com/not0aag/echo-lab/internal/colour"
 	"html"
 	"image"
 	"image/png"
-	"math"
 	"os"
 	"strings"
 )
@@ -97,31 +97,11 @@ func (s *svg) save(path string) {
 }
 
 // rgb parses #rrggbb.
-func rgb(hex string) [3]float64 {
-	var r, g, b int
-	fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
-	return [3]float64{float64(r), float64(g), float64(b)}
-}
-
-// ramp interpolates between colour stops at t in [0, 1].
-func ramp(stops []string, t float64) [3]uint8 {
-	t = max(0, min(1, t))
-	f := t * float64(len(stops)-1)
-	i := min(int(math.Floor(f)), len(stops)-2)
-	u := f - float64(i)
-	a, b := rgb(stops[i]), rgb(stops[i+1])
-	var out [3]uint8
-	for k := range 3 {
-		out[k] = uint8(math.Round(a[k] + (b[k]-a[k])*u))
-	}
-	return out
-}
-
-// Sequential blue, light to dark, and a blue/grey/red diverging scale.
+// Scales and helpers shared with the server's level maps.
 var (
-	seqBlue   = []string{"#eef5fe", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"}
-	seqDark   = []string{"#14171c", "#0e3d7e", "#1b64be", "#338ced", "#84b9f3", "#e6f1fd"}
-	diverging = []string{"#0e3d7e", "#2370cd", "#84b9f3", "#efefef", "#f2a0a0", "#ec4647", "#9e1c1d"}
+	seqBlue   = colour.SeqBlue
+	seqDark   = colour.SeqDark
+	diverging = colour.Diverging
+	ramp      = colour.Ramp
+	hexOf     = colour.Hex
 )
-
-func hexOf(c [3]uint8) string { return fmt.Sprintf("#%02x%02x%02x", c[0], c[1], c[2]) }
