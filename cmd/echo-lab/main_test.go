@@ -35,7 +35,7 @@ func TestCommands(t *testing.T) {
 		{[]string{"nope"}, 2, "unknown command"},
 		{[]string{"validate", canyon}, 0, "ok: 7 objects"},
 		{[]string{"validate"}, 2, "want one scene file"},
-		{[]string{"validate", "missing.json"}, 1, "no such file"},
+		{[]string{"validate", "missing.json"}, 1, "open missing.json"},
 		{[]string{"inspect", canyon}, 0, "glass"},
 		{[]string{"paths", canyon, "-listener", "cafe"}, 0, "busker to cafe"},
 		{[]string{"paths", "-listener", "nobody", canyon}, 1, `no listener "nobody"`},
