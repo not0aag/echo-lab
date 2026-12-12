@@ -10,11 +10,12 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/stats.svg" alt="63 of 63 room echoes match an independent numpy model; ray queries 50 times faster than testing every triangle; streaming convolution at 70 times real time; 14,641 listener positions mapped in 19 ms on 4 cores" width="100%">
+  <img src="docs/images/stats.svg" alt="63 of 63 room echoes match an independent numpy model; ray queries 49 times faster than testing every triangle; streaming convolution at 62 times real time; 14,641 listener positions mapped in 96 ms on 4 cores" width="100%">
 </p>
 
 echo-lab works out how sound gets from one place to another in a street: the direct line, every
-bounce off a wall, a window or the pavement, and how much of it the air eats on the way. From
+bounce off a wall, a window or the pavement, the part that bends over a wall or round a corner,
+and how much of it the air eats on the way. From
 those paths it builds the impulse response you would record at the listener, plays any dry
 recording through it, and maps how loud a source is everywhere in the street at once.
 
@@ -40,14 +41,21 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
   and 1e-14 dB in level. CI runs it on every push.
 - Air absorption follows ISO 9613-1 and is tested against 16 values from the standard's own
   table at 10 °C. All are within 1.3 %.
+- Sound bends over walls and roofs and round building corners, over one edge or two, using the
+  screening formula from ISO 9613-2. The route over each edge is the shortest one, found in
+  closed form for one edge and by Newton's method for two. A separate numpy model of a 4 m wall
+  agrees with it to 1e-13 dB.
+- The level is continuous where the line of sight is cut: just inside the lit side, low notes are
+  already partly screened, as the standard says, so moving through the shadow edge changes the
+  level by less than 0.01 dB.
 - The BVH uses a surface area heuristic build, 32-byte nodes and a fixed stack, and a query
-  allocates nothing. A closest hit among 10,000 triangles takes 3.3 µs, against 165 µs for
+  allocates nothing. A closest hit among 10,000 triangles takes 3.2 µs, against 158 µs for
   testing them all.
 - The impulse response is built from eight octave filters that add back up to a single clean
   click. They are evaluated as continuous functions, so an echo due at 117.13 ms lands at
   117.13 ms rather than the nearest sample.
 - A uniformly partitioned convolver renders a half second reverb in 256-sample blocks at about
-  70 times real time, with zero allocations per block.
+  60 times real time, with zero allocations per block.
 - A 121 by 121 listener grid fans out over goroutines and gives the same answer with 1 worker or
   8, under the race detector.
 
@@ -55,16 +63,18 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/heatmap.svg" alt="Level map of the street seen from above. The street between the buildings is loudest near the busker; outside it, sound only reaches narrow beams that escape through gaps or bounce off facades, and the area behind the wooden barrier is quieter."></td>
-    <td width="50%"><img src="docs/images/what-if.svg" alt="Difference map with the office tower switched off. The street gets quieter because the glass no longer reflects sound back, a large area south of where the tower stood becomes reachable, and some beams that only existed by bouncing off the tower disappear."></td>
+    <td width="50%"><img src="docs/images/heatmap.svg" alt="Level map of the street seen from above. The street between the buildings is loudest near the busker. Outside it, brighter beams escape through gaps or off facades over a fainter wash of sound that has bent over roofs and round corners. Behind the barrier it is quieter, and two hatched patches behind the garage hear nothing."></td>
+    <td width="50%"><img src="docs/images/what-if.svg" alt="Difference map with the office tower switched off. The street gets quieter because the glass no longer reflects sound back, and the large area south of where the tower stood gets much louder because sound no longer has to bend over a 42 m roof to get there."></td>
   </tr>
   <tr>
     <td><b>Level map.</b> How loud the busker is at head height, every half metre. The street
-    itself is loud; outside it, sound only gets out in beams through the gaps and off the
-    facades. Grey means no path at all. Made with <code>echo-lab grid</code>.</td>
+    itself is loud. Outside it, beams get out through the gaps and off the facades, and a fainter
+    level bends over the roofs. Hatching means no path within two edges. Made with
+    <code>echo-lab grid</code>.</td>
     <td><b>What if the tower was not there?</b> The same map with the office switched off,
-    minus the original. Of the cells that hear the busker either way, 8,935 get quieter and 5,860
-    louder. 13,341 are only reached once the tower is gone, and 2,938 lose their only path.</td>
+    minus the original. Of the cells that hear the busker either way, 11,790 get quieter and 32,904
+    louder. 2,440 behind the garage are only reached once the tower is gone, and none lose
+    their only path.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/images/echogram.svg" alt="The impulse response at the cafe. Spikes for the direct sound and the first reflections at 117 to 122 ms, then later reflections at 142, 157, 173, 191, 220, 230 and 241 ms, mostly smaller as they arrive later."></td>
@@ -76,6 +86,15 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
     <td><b>The filter bank.</b> Eight octave filters, each a difference of two lowpasses, so their
     sum telescopes back to a flat line. That is what lets each material soak up some pitches
     more than others without colouring a path that hits nothing.</td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/shadow.svg" alt="Two vertical slices through a 4 m wall with a source 10 m in front of it, at 125 Hz and 4000 Hz. A dashed line marks the line of sight over the top. Behind the wall, the 125 Hz slice stays fairly bright right down to the ground, while the 4000 Hz slice fades to pale blue: high notes are screened much more."></td>
+  </tr>
+  <tr>
+    <td colspan="2"><b>The shadow behind a wall.</b> A slice through the 4 m wall that the numpy
+    cross-check uses. Above the dashed line you can see the source; below it, all the sound has
+    come over the top. At 125 Hz the wavelength is close to 3 m and the shadow is shallow. At
+    4 kHz it is under 9 cm and the shadow is deep.</td>
   </tr>
   <tr>
     <td colspan="2"><img src="docs/images/bvh.svg" alt="Benchmark chart. Time per closest-hit ray query against number of triangles, on log axes. Testing every triangle grows in a straight line; the BVH stays nearly flat, from 0.5 to 5 microseconds between 100 and 100,000 triangles."></td>
@@ -106,6 +125,12 @@ they hit. Each sequence of surfaces a ray visits becomes a candidate, and for ea
 candidate is checked exactly with image sources. There is also an exhaustive search that tries
 every sequence. It is slower but complete, and the tests use it to show that the ray-guided
 search found every path in the examples.
+
+When a building or a wall blocks the straight line, the solver looks at the edges of whatever is
+in the way: roof edges, outside corners, the top and ends of a wall. For each edge, and each
+pair of edges, it finds the shortest route that goes over them and checks every leg is clear.
+How much quieter that route is depends on how far out of its way the sound has to go compared
+with its wavelength, which is why a wall hides a bus engine far less than it hides a whistle.
 
 Each path then gets a delay from its length and a level per octave band from distance, the
 materials it bounced off and the air. The filter bank turns those eight levels into a short
@@ -142,7 +167,27 @@ go build ./cmd/echo-lab
 ```
 
 Levels are relative to the same source 1 m away in open air. Add `-order 3` for the 15 paths in
-the picture at the top. Then hear it:
+the picture at the top. Behind the barrier there is no line of sight, so most of what arrives has
+bent round it:
+
+```sh
+./echo-lab paths examples/canyon.echo.json -listener behind-barrier
+```
+
+```
+6 paths from busker to behind-barrier
+
+  order  delay ms  length m  125 Hz dB  1 kHz dB  4 kHz dB                    via
+      0    190.01     65.21      -42.3     -47.1     -53.7  round barrier top 3-4
+      0    192.94     66.22      -46.8     -55.0     -58.2  round barrier end 2-3
+      0    194.52     66.76      -48.1     -56.6     -58.2  round barrier end 4-1
+      2    217.93     74.79      -38.0     -38.1     -40.0     terrace-2 → office
+      2    227.09     77.94      -38.4     -38.5     -40.5     office → terrace-3
+      2    282.29     96.88      -39.9     -40.4     -43.1     terrace-3 → garage
+```
+
+The path over the top is 11 dB quieter at 4 kHz than at 125 Hz. `-diffraction 0` turns bending off,
+`-diffraction 1` allows one edge. Then hear it:
 
 ```sh
 ./echo-lab signal -kind clap -out clap.wav
@@ -157,7 +202,7 @@ the picture at the top. Then hear it:
 
 ## Engineering notes
 
-There are 67 tests, 3 fuzz targets and 10 benchmarks. The physics tests compare against closed
+There are 77 tests, 3 fuzz targets and 11 benchmarks. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
@@ -173,9 +218,16 @@ roof and then a facade. The exhaustive search was finding "reflections" off the 
 roofs, which cannot exist. Building faces and the ground are now one-sided, and since then the
 guided search has matched the exhaustive one on every example.
 
+Diffraction had two of its own. The first level map had hard steps where the line of sight to
+the busker was cut, because the direct path switched off and the path over the edge switched on
+4.8 dB quieter. ISO 9613-2 already covers the lit side of that boundary, and using it removed the
+step. The second was paths that went "round" a building by cutting through it between two of
+its edges. Those are now rejected, and a test checks that a box-shaped building has exactly
+three ways round it: over the top and past each side.
+
 CI runs on Linux, macOS and Windows with Go 1.26 and 1.27: gofmt, vet, tests, the race detector,
-staticcheck, govulncheck, `go mod tidy` and `go mod verify`, 30 seconds of each fuzzer, the numpy
-cross-check, and a check that the README figures still match the code. Actions are pinned to
+staticcheck, govulncheck, `go mod tidy` and `go mod verify`, 30 seconds of each fuzzer, both numpy
+cross-checks, and a check that the README figures still match the code. Actions are pinned to
 commit hashes and the workflow can only read the repository.
 
 The benchmarks in [`docs/benchmarks.txt`](docs/benchmarks.txt) were run on a 4-core Intel Xeon
@@ -183,8 +235,11 @@ cloud VM with `go test -bench . -benchmem`. Every number on this page comes from
 
 ## Limitations
 
-- Sound does not bend round corners or over the barrier yet, so a listener with no line of sight
-  and no reflection hears nothing. Diffraction is the next milestone.
+- Sound bends only on the straight way from source to listener, over at most two edges. A path
+  that reflects and then bends is not found, which is why the reflected beams in the level map
+  still have sharp sides.
+- The bending model is the ISO 9613-2 engineering formula, the one used for outdoor noise
+  maps. It is not a wave solution and does not do phase.
 - Paths add up as energy per octave band with no phase, so there is no interference, and every
   reflection is a perfect mirror with no scattering.
 - Sources radiate equally in all directions, the ground is a hard surface with absorption rather
@@ -201,13 +256,13 @@ cloud VM with `go test -bench . -benchmem`. Every number on this page comes from
 | `internal/bvh/` | The bounding volume hierarchy and a brute-force version to test it against |
 | `scene/` | The JSON scene format, materials, and compiling objects into surfaces |
 | `band/` | The eight octave bands and per-band arithmetic |
-| `acoustics/` | Air absorption, speed of sound and the path solver |
+| `acoustics/` | Air absorption, speed of sound, the path solver and diffraction |
 | `ir/` | Turning paths into an impulse response |
 | `dsp/` | FFT, four kinds of convolution, WAV files, test signals |
 | `sim/` | Listener grids computed in parallel |
 | `cmd/echo-lab/` | The command line tool |
 | `internal/figures/` | Draws every image on this page |
-| `validation/` | The numpy cross-check and its test room |
+| `validation/` | The two numpy cross-checks and their test scenes |
 | `examples/` | Two invented scenes |
 
 ## Licence

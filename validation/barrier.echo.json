@@ -1,0 +1,104 @@
+{
+  "format": "echo-scene",
+  "version": 1,
+  "name": "Long barrier for the diffraction cross-check",
+  "provenance": [
+    "A 4 m high wall 600 m long, so its ends are far enough away that only the path over the top matters near the middle."
+  ],
+  "materials": {
+    "board": {
+      "absorption": [
+        0.1,
+        0.1,
+        0.1,
+        0.1,
+        0.1,
+        0.1,
+        0.1,
+        0.1
+      ],
+      "source": "made up for the cross-check"
+    }
+  },
+  "objects": [
+    {
+      "id": "barrier",
+      "kind": "wall",
+      "material": "board",
+      "polygon": [
+        [
+          10,
+          -300,
+          0
+        ],
+        [
+          10,
+          300,
+          0
+        ],
+        [
+          10,
+          300,
+          4
+        ],
+        [
+          10,
+          -300,
+          4
+        ]
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "src",
+      "position": [
+        0,
+        0,
+        1
+      ]
+    }
+  ],
+  "listeners": [
+    {
+      "id": "near",
+      "position": [
+        12,
+        0,
+        1.5
+      ]
+    },
+    {
+      "id": "far",
+      "position": [
+        60,
+        7,
+        1.5
+      ]
+    },
+    {
+      "id": "high",
+      "position": [
+        25,
+        -12,
+        3.5
+      ]
+    },
+    {
+      "id": "grazing",
+      "position": [
+        200,
+        30,
+        1.2
+      ]
+    },
+    {
+      "id": "just-lit",
+      "position": [
+        30,
+        4,
+        11
+      ]
+    }
+  ]
+}

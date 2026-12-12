@@ -112,15 +112,17 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 // argument, before or after the flags.
 type flags struct {
 	*flag.FlagSet
-	order      int
-	length     float64
-	search     string
-	rays       int
-	tempC, rh  float64
-	source     string
-	listener   string
-	scenePath  string
-	wantsScene bool
+	order     int
+	length    float64
+	search    string
+	rays      int
+	tempC, rh float64
+	source    string
+	listener  string
+
+	diffraction int
+	scenePath   string
+	wantsScene  bool
 }
 
 func newFlags(name string, out io.Writer, wantsScene, solver bool) *flags {
@@ -132,6 +134,7 @@ func newFlags(name string, out io.Writer, wantsScene, solver bool) *flags {
 		f.Float64Var(&f.length, "max-length", d.MaxLength, "longest path in metres")
 		f.StringVar(&f.search, "search", "guided", "how to find reflections: guided or exhaustive")
 		f.IntVar(&f.rays, "rays", d.Rays, "rays traced by the guided search")
+		f.IntVar(&f.diffraction, "diffraction", d.MaxDiffraction, "most edges a path may bend round when the direct line is blocked (0 to 2)")
 		f.Float64Var(&f.tempC, "temp", d.Atmosphere.TemperatureC, "air temperature in °C")
 		f.Float64Var(&f.rh, "humidity", d.Atmosphere.RelativeHumidity, "relative humidity in %")
 		f.StringVar(&f.source, "source", "", "source ID (default: the scene's first)")
@@ -172,7 +175,7 @@ func (f *flags) parse(args []string) error {
 
 func (f *flags) options() (acoustics.Options, error) {
 	o := acoustics.DefaultOptions()
-	o.MaxOrder, o.MaxLength, o.Rays = f.order, f.length, f.rays
+	o.MaxOrder, o.MaxLength, o.Rays, o.MaxDiffraction = f.order, f.length, f.rays, f.diffraction
 	o.Atmosphere.TemperatureC, o.Atmosphere.RelativeHumidity = f.tempC, f.rh
 	switch f.search {
 	case "guided":
@@ -263,6 +266,7 @@ func cmdInspect(_ context.Context, args []string, out io.Writer) error {
 	fmt.Fprintf(w, "scene\t%s\n", s.Name)
 	fmt.Fprintf(w, "objects\t%d\n", len(s.Objects))
 	fmt.Fprintf(w, "surfaces\t%d\n", len(m.Surfaces))
+	fmt.Fprintf(w, "edges\t%d that sound can bend round\n", len(m.Edges))
 	fmt.Fprintf(w, "triangles\t%d\n", len(m.Tris))
 	b := m.Bounds
 	fmt.Fprintf(w, "extent\t%.1f × %.1f × %.1f m\n", b.Max.X-b.Min.X, b.Max.Y-b.Min.Y, b.Max.Z-b.Min.Z)
@@ -313,6 +317,9 @@ func cmdPaths(_ context.Context, args []string, out io.Writer) error {
 }
 
 func via(m *scene.Model, p acoustics.Path) string {
+	if p.Diffractions() > 0 {
+		return "round " + strings.Join(edgeNames(m, p), " → ")
+	}
 	if p.Order() == 0 {
 		return "direct"
 	}
@@ -323,12 +330,22 @@ func via(m *scene.Model, p acoustics.Path) string {
 	return strings.Join(parts, " → ")
 }
 
+func edgeNames(m *scene.Model, p acoustics.Path) []string {
+	out := []string{}
+	for _, i := range p.Edges {
+		e := m.Edges[i]
+		out = append(out, e.Object+" "+e.Label)
+	}
+	return out
+}
+
 type jsonPath struct {
 	Order   int         `json:"order"`
 	DelayMS float64     `json:"delay_ms"`
 	Length  float64     `json:"length_m"`
 	LevelDB []float64   `json:"level_db"`
 	Via     []string    `json:"via"`
+	Edges   []string    `json:"edges"`
 	Points  []geom.Vec3 `json:"points"`
 }
 
@@ -339,7 +356,7 @@ func writePathsJSON(out io.Writer, m *scene.Model, paths []acoustics.Path) error
 	}{Bands: band.Centers[:], Paths: []jsonPath{}}
 	for _, p := range paths {
 		l := p.Level()
-		jp := jsonPath{Order: p.Order(), DelayMS: p.Delay * 1e3, Length: p.Length, LevelDB: l[:], Points: p.Points, Via: []string{}}
+		jp := jsonPath{Order: p.Order(), DelayMS: p.Delay * 1e3, Length: p.Length, LevelDB: l[:], Points: p.Points, Via: []string{}, Edges: edgeNames(m, p)}
 		for _, i := range p.Surfaces {
 			jp.Via = append(jp.Via, m.Surfaces[i].Object)
 		}

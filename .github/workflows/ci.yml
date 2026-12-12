@@ -69,6 +69,15 @@ jobs:
         run: |
           go run ./cmd/echo-lab paths -json -search exhaustive -order 3 validation/shoebox.echo.json > paths.json
           python3 validation/crosscheck.py paths.json
+      - name: diffraction over a barrier against an independent numpy model
+        run: |
+          go build -o echo-lab-bin ./cmd/echo-lab
+          args=""
+          for l in near far high grazing just-lit; do
+            ./echo-lab-bin paths -json -listener "$l" validation/barrier.echo.json > "barrier-$l.json"
+            args="$args $l=barrier-$l.json"
+          done
+          python3 validation/barrier.py $args
       - name: README figures are up to date
         run: |
           go run ./internal/figures

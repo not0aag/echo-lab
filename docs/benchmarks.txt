@@ -2,62 +2,64 @@ goos: linux
 goarch: amd64
 pkg: github.com/not0aag/echo-lab/internal/bvh
 cpu: Intel(R) Xeon(R) Processor
-BenchmarkClosest/sah/n=100-4         	 2212634	       547.6 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/median/n=100-4      	 2140956	       556.6 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/brute/n=100-4       	  780007	      1522 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/sah/n=1000-4        	  861108	      1415 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/median/n=1000-4     	  799048	      1433 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/brute/n=1000-4      	   75862	     15755 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/sah/n=10000-4       	  371990	      3304 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/median/n=10000-4    	  329598	      3578 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/brute/n=10000-4     	    7100	    165270 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/sah/n=100000-4      	  220394	      5209 ns/op	       0 B/op	       0 allocs/op
-BenchmarkClosest/median/n=100000-4   	  227205	      5145 ns/op	       0 B/op	       0 allocs/op
-BenchmarkBuild/sah/n=1000-4          	     457	   2612401 ns/op	  362960 B/op	      11 allocs/op
-BenchmarkBuild/median/n=1000-4       	    2774	    428670 ns/op	  181584 B/op	       5 allocs/op
-BenchmarkBuild/sah/n=100000-4        	       4	 314339854 ns/op	39871724 B/op	      13 allocs/op
-BenchmarkBuild/median/n=100000-4     	      15	  74519087 ns/op	17743952 B/op	       5 allocs/op
+BenchmarkClosest/sah/n=100-4         	 2231521	       537.1 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/median/n=100-4      	 2059747	       572.2 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/brute/n=100-4       	  793736	      1538 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/sah/n=1000-4        	  853826	      1402 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/median/n=1000-4     	  842349	      1428 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/brute/n=1000-4      	   76100	     15813 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/sah/n=10000-4       	  370497	      3221 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/median/n=10000-4    	  355555	      3363 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/brute/n=10000-4     	    7551	    158413 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/sah/n=100000-4      	  204274	      5866 ns/op	       0 B/op	       0 allocs/op
+BenchmarkClosest/median/n=100000-4   	  182886	      5535 ns/op	       0 B/op	       0 allocs/op
+BenchmarkBuild/sah/n=1000-4          	     457	   2615052 ns/op	  362960 B/op	      11 allocs/op
+BenchmarkBuild/median/n=1000-4       	    2715	    435881 ns/op	  181584 B/op	       5 allocs/op
+BenchmarkBuild/sah/n=100000-4        	       4	 313173221 ns/op	39871728 B/op	      13 allocs/op
+BenchmarkBuild/median/n=100000-4     	      13	  77887848 ns/op	17743969 B/op	       5 allocs/op
 PASS
-ok  	github.com/not0aag/echo-lab/internal/bvh	18.267s
+ok  	github.com/not0aag/echo-lab/internal/bvh	18.123s
 goos: linux
 goarch: amd64
 pkg: github.com/not0aag/echo-lab/dsp
 cpu: Intel(R) Xeon(R) Processor
-BenchmarkFFT/n=1024-4 	  109705	     10836 ns/op	       0 B/op	       0 allocs/op
-BenchmarkFFT/n=65536-4         	     930	   1303451 ns/op	       0 B/op	       0 allocs/op
-BenchmarkConvolve/fft-4        	      93	  11423593 ns/op	 6348940 B/op	       6 allocs/op
-BenchmarkConvolve/overlap-add/block=16384-4         	     100	  11142200 ns/op	 3465296 B/op	       6 allocs/op
-BenchmarkConvolve/partitioned/block=256-4           	      81	  14368432 ns/op	       0 B/op	       0 allocs/op
-BenchmarkConvolve/direct/first-4800-4               	      26	  43829829 ns/op	  237568 B/op	       1 allocs/op
+BenchmarkFFT/n=1024-4 	  108403	     10867 ns/op	       0 B/op	       0 allocs/op
+BenchmarkFFT/n=65536-4         	     930	   1335025 ns/op	       0 B/op	       0 allocs/op
+BenchmarkConvolve/fft-4        	      85	  12387045 ns/op	 6348952 B/op	       6 allocs/op
+BenchmarkConvolve/overlap-add/block=16384-4         	      94	  11828299 ns/op	 3465291 B/op	       6 allocs/op
+BenchmarkConvolve/partitioned/block=256-4           	      74	  16120805 ns/op	       0 B/op	       0 allocs/op
+BenchmarkConvolve/direct/first-4800-4               	      26	  44375388 ns/op	  237568 B/op	       1 allocs/op
 PASS
-ok  	github.com/not0aag/echo-lab/dsp	6.889s
+ok  	github.com/not0aag/echo-lab/dsp	6.940s
 goos: linux
 goarch: amd64
 pkg: github.com/not0aag/echo-lab/acoustics
 cpu: Intel(R) Xeon(R) Processor
-BenchmarkPaths/guided/order=1-4         	  355070	      3242 ns/op	    2576 B/op	      15 allocs/op
-BenchmarkPaths/guided/order=2-4         	  141339	      8530 ns/op	    5600 B/op	      28 allocs/op
-BenchmarkPaths/guided/order=3-4         	   88364	     13577 ns/op	    6256 B/op	      36 allocs/op
-BenchmarkPaths/exhaustive/order=1-4     	  370495	      3185 ns/op	    2576 B/op	      15 allocs/op
-BenchmarkPaths/exhaustive/order=2-4     	  143096	      8981 ns/op	    5600 B/op	      28 allocs/op
-BenchmarkPaths/exhaustive/order=3-4     	   78043	     14612 ns/op	    6256 B/op	      36 allocs/op
-BenchmarkCandidates/guided/order=2/rays=20000-4         	     100	  10319770 ns/op	    3360 B/op	      48 allocs/op
-BenchmarkCandidates/guided/order=3/rays=20000-4         	      88	  13440654 ns/op	    7968 B/op	     113 allocs/op
+BenchmarkPaths/guided/order=1-4         	  298302	      3953 ns/op	    2928 B/op	      15 allocs/op
+BenchmarkPaths/guided/order=2-4         	  123634	      9842 ns/op	    6336 B/op	      28 allocs/op
+BenchmarkPaths/guided/order=3-4         	   74410	     16826 ns/op	    6992 B/op	      36 allocs/op
+BenchmarkPaths/exhaustive/order=1-4     	  272154	      4096 ns/op	    2928 B/op	      15 allocs/op
+BenchmarkPaths/exhaustive/order=2-4     	  124759	      9663 ns/op	    6336 B/op	      28 allocs/op
+BenchmarkPaths/exhaustive/order=3-4     	   75001	     17041 ns/op	    6992 B/op	      36 allocs/op
+BenchmarkCandidates/guided/order=2/rays=20000-4         	     100	  10224011 ns/op	    3360 B/op	      48 allocs/op
+BenchmarkCandidates/guided/order=3/rays=20000-4         	      86	  13391352 ns/op	    7968 B/op	     113 allocs/op
+BenchmarkDiffraction/edges=1-4                          	  452673	      2621 ns/op	     288 B/op	       5 allocs/op
+BenchmarkDiffraction/edges=2-4                          	   35472	     34671 ns/op	     720 B/op	       9 allocs/op
 PASS
-ok  	github.com/not0aag/echo-lab/acoustics	9.417s
+ok  	github.com/not0aag/echo-lab/acoustics	11.881s
 goos: linux
 goarch: amd64
 pkg: github.com/not0aag/echo-lab/ir
 cpu: Intel(R) Xeon(R) Processor
-BenchmarkSynthesize-4   	     201	   6023669 ns/op	  123080 B/op	       7 allocs/op
+BenchmarkSynthesize-4   	     201	   5912498 ns/op	  123081 B/op	       7 allocs/op
 PASS
-ok  	github.com/not0aag/echo-lab/ir	1.214s
+ok  	github.com/not0aag/echo-lab/ir	1.192s
 goos: linux
 goarch: amd64
 pkg: github.com/not0aag/echo-lab/sim
 cpu: Intel(R) Xeon(R) Processor
-BenchmarkRun/workers=1-4         	      31	  37888871 ns/op	13215746 B/op	   98802 allocs/op
-BenchmarkRun/workers=2-4         	      50	  24285659 ns/op	13215770 B/op	   98804 allocs/op
-BenchmarkRun/workers=4-4         	      63	  18567453 ns/op	13216261 B/op	   98809 allocs/op
+BenchmarkRun/workers=1-4         	       4	 305472599 ns/op	45073130 B/op	  238631 allocs/op
+BenchmarkRun/workers=2-4         	       7	 165993895 ns/op	45072228 B/op	  238631 allocs/op
+BenchmarkRun/workers=4-4         	      12	  95575107 ns/op	45072949 B/op	  238638 allocs/op
 PASS
-ok  	github.com/not0aag/echo-lab/sim	3.564s
+ok  	github.com/not0aag/echo-lab/sim	3.536s

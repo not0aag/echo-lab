@@ -144,7 +144,7 @@ func cell(paths []acoustics.Path) Cell {
 	for _, p := range paths {
 		c.Energy = c.Energy.Add(p.Gain)
 		c.First = min(c.First, p.Delay)
-		if p.Order() == 0 {
+		if p.Order() == 0 && p.Diffractions() == 0 {
 			c.Direct = true
 		}
 	}

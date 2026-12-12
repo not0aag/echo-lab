@@ -23,9 +23,64 @@ type Surface struct {
 	TwoSided bool
 }
 
+// Edge is a straight edge that sound can bend around: the top of a wall,
+// the eaves of a roof, the outside corner of a building, or any edge of a
+// free-standing wall except the one it stands on.
+type Edge struct {
+	A, B   geom.Vec3
+	Object string // Object.ID it belongs to
+	Label  string // which edge, for people: "roof 2-3", "corner 3"
+	// Thin edges belong to a free-standing wall. A path cannot use two
+	// edges of the same thin wall: the line between them lies in the
+	// wall itself.
+	Thin bool
+}
+
+// Solid is the inside of a building: its footprint (counter-clockwise)
+// between two heights. Surfaces only say where a building's skin is; a
+// line between two points on the skin can pass through the inside without
+// crossing it, and Inside is how the solver rules that out.
+type Solid struct {
+	Object string
+	Ring   [][2]float64
+	Z0, Z1 float64
+}
+
+// Inside reports whether p is strictly inside the solid, more than eps
+// from its skin.
+func (s *Solid) Inside(p geom.Vec3, eps float64) bool {
+	if p.Z <= s.Z0+eps || p.Z >= s.Z1-eps {
+		return false
+	}
+	in := false
+	n := len(s.Ring)
+	for i := range n {
+		a, b := s.Ring[i], s.Ring[(i+1)%n]
+		if segDist2(p.X, p.Y, a, b) <= eps*eps {
+			return false
+		}
+		if (a[1] > p.Y) != (b[1] > p.Y) && p.X < a[0]+(p.Y-a[1])*(b[0]-a[0])/(b[1]-a[1]) {
+			in = !in
+		}
+	}
+	return in
+}
+
+func segDist2(x, y float64, a, b [2]float64) float64 {
+	dx, dy := b[0]-a[0], b[1]-a[1]
+	t := 0.0
+	if l2 := dx*dx + dy*dy; l2 > 0 {
+		t = min(max(((x-a[0])*dx+(y-a[1])*dy)/l2, 0), 1)
+	}
+	ex, ey := a[0]+t*dx-x, a[1]+t*dy-y
+	return ex*ex + ey*ey
+}
+
 // Model is the compiled, solver-ready form of a Scene.
 type Model struct {
 	Surfaces []Surface
+	Edges    []Edge
+	Solids   []Solid
 	Tris     []geom.Triangle
 	// TriSurface[i] is the surface triangle i belongs to.
 	TriSurface []int32
@@ -175,6 +230,18 @@ func (c *compiler) building(o *Object, mat Material) {
 		c.surface(o, mat, []geom.Triangle{geom.Tri(p0, p1, p2), geom.Tri(p0, p2, p3)})
 	}
 	c.cap(o, mat, r, z1)
+	c.m.Solids = append(c.m.Solids, Solid{Object: o.ID, Ring: r, Z0: z0, Z1: z1})
+	for i := range r {
+		a, b := r[i], r[(i+1)%len(r)]
+		c.edge(o, geom.V(a[0], a[1], z1), geom.V(b[0], b[1], z1), fmt.Sprintf("roof %d-%d", i+1, (i+1)%len(r)+1))
+		// A corner is convex, and so sticks out for sound to bend
+		// round, when the footprint turns left there. Inside corners
+		// are not edges anything can diffract off.
+		p := r[(i+len(r)-1)%len(r)]
+		if cross2(p, a, b) > 0 {
+			c.edge(o, geom.V(a[0], a[1], z0), geom.V(a[0], a[1], z1), fmt.Sprintf("corner %d", i+1))
+		}
+	}
 	// No floor: buildings stand on the ground, and a floor would only
 	// ever be hit from inside the building.
 }
@@ -256,6 +323,43 @@ func (c *compiler) wall(o *Object, mat Material) {
 		tris = append(tris, geom.Tri(at(t[0]), at(t[1]), at(t[2])))
 	}
 	c.surface(o, mat, tris)
+	// Every edge of a thin wall diffracts, except a level edge along its
+	// lowest point: that is where the wall meets the ground, and a path
+	// "under" it would have to go through the ground.
+	// Labels say which kind of edge it is, so "round barrier top 3-4" reads
+	// as over the wall and "end 2-3" as round one end of it.
+	low, high := math.Inf(1), math.Inf(-1)
+	for _, p := range o.Polygon {
+		low, high = min(low, p.Z), max(high, p.Z)
+	}
+	for i := range o.Polygon {
+		a, b := o.Polygon[i], o.Polygon[(i+1)%n]
+		level := math.Abs(a.Z-b.Z) < 1e-3
+		if level && math.Abs(a.Z-low) < 1e-3 {
+			continue
+		}
+		kind := "edge"
+		switch {
+		case level && math.Abs(a.Z-high) < 1e-3:
+			kind = "top"
+		case math.Hypot(a.X-b.X, a.Y-b.Y) < 1e-3:
+			kind = "end"
+		}
+		c.edge(o, a, b, fmt.Sprintf("%s %d-%d", kind, i+1, (i+1)%n+1))
+	}
+}
+
+func (c *compiler) edge(o *Object, a, b geom.Vec3, label string) {
+	if a.Dist(b) < 1e-3 {
+		return
+	}
+	c.m.Edges = append(c.m.Edges, Edge{A: a, B: b, Object: o.ID, Label: label, Thin: o.Kind == Wall})
+}
+
+// cross2 is the z component of (b−a)×(c−b): positive when the path a→b→c
+// turns left.
+func cross2(a, b, c [2]float64) float64 {
+	return (b[0]-a[0])*(c[1]-b[1]) - (b[1]-a[1])*(c[0]-b[0])
 }
 
 // planeAxes returns two unit vectors spanning the plane with normal n.

@@ -6,9 +6,9 @@
 // distance, to the surfaces it hits and to the air. It carries energy per
 // octave band and ignores phase between paths, which is accurate when
 // paths are many wavelengths long and surfaces many wavelengths wide, and
-// wrong for low frequencies near small objects. Diffraction around edges
-// is not in this package yet; a listener in full shadow hears only what
-// reflects into the shadow.
+// wrong for low frequencies near small objects. Where the direct line is
+// blocked, paths that bend over or round the edges of the blocking objects
+// are added with the ISO 9613-2 screening formula (see diffract.go).
 package acoustics
 
 import (
@@ -41,6 +41,10 @@ type Options struct {
 	Search Search
 	// Rays is how many rays the guided search traces from each source.
 	Rays int
+	// MaxDiffraction is the most edges a diffracted path may bend round:
+	// 0 turns diffraction off, 1 allows the top of a wall, 2 also allows
+	// going over a building's roof or round two of its corners.
+	MaxDiffraction int
 }
 
 // Search is the strategy for finding reflection sequences.
@@ -78,6 +82,8 @@ func DefaultOptions() Options {
 		Atmosphere:  StandardAtmosphere(),
 		Search:      Guided,
 		Rays:        20000,
+
+		MaxDiffraction: 2,
 	}
 }
 
@@ -94,6 +100,8 @@ func (o Options) Validate() error {
 		return fmt.Errorf("unknown search %v", o.Search)
 	case o.Search == Guided && o.Rays < 1:
 		return fmt.Errorf("guided search needs at least one ray, got %d", o.Rays)
+	case o.MaxDiffraction < 0 || o.MaxDiffraction > 2:
+		return fmt.Errorf("max diffraction %d is outside 0 to 2", o.MaxDiffraction)
 	}
 	return o.Atmosphere.Validate()
 }
@@ -106,6 +114,9 @@ type Path struct {
 	// Surfaces are the indices, in the model, of the surfaces reflected
 	// off, in order.
 	Surfaces []int
+	// Edges are the indices, in the model, of the edges the path bends
+	// round. A path either reflects or diffracts, not both.
+	Edges []int
 	// Length is the total distance travelled, in metres.
 	Length float64
 	// Delay is Length divided by the speed of sound, in seconds.
@@ -117,6 +128,9 @@ type Path struct {
 
 // Order is the number of reflections.
 func (p *Path) Order() int { return len(p.Surfaces) }
+
+// Diffractions is the number of edges the path bends round.
+func (p *Path) Diffractions() int { return len(p.Edges) }
 
 // Level is the band gain in dB.
 func (p *Path) Level() band.Values {
@@ -138,6 +152,8 @@ type Solver struct {
 	c      float64     // speed of sound
 	airDB  band.Values // dB per metre
 	sphere []geom.Vec3 // unit directions for guided search
+	// edgesOf lists each object's diffracting edges, solidsOf its solids.
+	edgesOf, solidsOf map[string][]int
 }
 
 // ErrNoModel is returned when NewSolver is given nil.
@@ -170,6 +186,14 @@ func NewSolver(m *scene.Model, opt Options) (*Solver, error) {
 	}
 	if opt.Search == Guided {
 		s.sphere = fibonacciSphere(opt.Rays)
+	}
+	s.edgesOf = make(map[string][]int)
+	for i, e := range m.Edges {
+		s.edgesOf[e.Object] = append(s.edgesOf[e.Object], i)
+	}
+	s.solidsOf = make(map[string][]int)
+	for i, sol := range m.Solids {
+		s.solidsOf[sol.Object] = append(s.solidsOf[sol.Object], i)
 	}
 	return s, nil
 }
@@ -216,6 +240,8 @@ func (s *Solver) Paths(c *Candidates, rcv geom.Vec3) []Path {
 	var out []Path
 	if p, ok := s.direct(c.source, rcv); ok {
 		out = append(out, p)
+	} else if s.opt.MaxDiffraction > 0 && c.source.Dist(rcv) <= s.opt.MaxLength {
+		out = append(out, s.diffracted(c.source, rcv)...)
 	}
 	images := make([]geom.Vec3, s.opt.MaxOrder+1)
 	pts := make([]geom.Vec3, s.opt.MaxOrder+2)
@@ -228,7 +254,10 @@ func (s *Solver) Paths(c *Candidates, rcv geom.Vec3) []Path {
 		if d := cmp.Compare(a.Length, b.Length); d != 0 {
 			return d
 		}
-		return slices.Compare(a.Surfaces, b.Surfaces)
+		if d := slices.Compare(a.Surfaces, b.Surfaces); d != 0 {
+			return d
+		}
+		return slices.Compare(a.Edges, b.Edges)
 	})
 	return out
 }
@@ -241,11 +270,15 @@ func (s *Solver) direct(src, rcv geom.Vec3) (Path, bool) {
 	if l > s.opt.MaxLength {
 		return Path{}, false
 	}
+	g := s.spread(l)
+	if s.opt.MaxDiffraction > 0 {
+		g = g.Mul(s.grazing(src, rcv, l))
+	}
 	return Path{
 		Points: []geom.Vec3{src, rcv},
 		Length: l,
 		Delay:  l / s.c,
-		Gain:   s.spread(l),
+		Gain:   g,
 	}, true
 }
 

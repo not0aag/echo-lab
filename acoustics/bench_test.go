@@ -37,3 +37,19 @@ func BenchmarkCandidates(b *testing.B) {
 		})
 	}
 }
+
+// BenchmarkDiffraction times a listener in the shadow of a building, where
+// the solver tries every edge and pair of edges of what blocks the line.
+func BenchmarkDiffraction(b *testing.B) {
+	m := compile(b, box("b", "brickwork", 10, -20, 20, 20, 15), longWall("w", 28, 4))
+	src, rcv := geom.V(0, 3, 1.5), geom.V(35, -2, 1.5)
+	for _, n := range []int{1, 2} {
+		s := solver(b, m, func(o *Options) { o.MaxOrder = 0; o.MaxDiffraction = n })
+		c := s.Candidates(src)
+		b.Run(fmt.Sprintf("edges=%d", n), func(b *testing.B) {
+			for b.Loop() {
+				sinkPaths = s.Paths(c, rcv)
+			}
+		})
+	}
+}

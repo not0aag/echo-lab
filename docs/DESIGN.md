@@ -1,7 +1,7 @@
 # How echo-lab works
 
 This is the long version of the README's "How it works", with the equations. Everything here is
-what the code does today (milestone 1). Where the model is a simplification, it says so.
+what the code does today (milestone 2). Where the model is a simplification, it says so.
 
 ## Units and frames
 
@@ -117,13 +117,80 @@ surface hit, where a_b is the material's absorption in band b.
   candidate. A ray that reaches some point after bouncing off walls A then B proves the beam of
   sequence (A, B) is not empty; whether it contains a given listener is then decided exactly.
   The guided search can only miss paths, never invent them. On the example street it found all
-  7 350 of the exhaustive search's paths over a 2 m listener grid (the figures program prints
-  this), but a small, distant surface can be missed by every ray.
+  6 668 of the exhaustive search's reflected paths over a 2 m listener grid (the figures program
+  prints this), but a small, distant surface can be missed by every ray.
 
 Candidates depend only on the source, so a grid of listeners shares one set.
 
 Both strategies satisfy reciprocity (swapping source and listener gives the same paths, reversed,
 with the same lengths and gains), which is tested on a street at order 3.
+
+## Bending round edges
+
+A listener behind a building still hears the street. Some of the sound bends over the roof or
+round a corner, more of it at low pitch than at high. echo-lab models this with the screening
+formula from ISO 9613-2, applied to the shortest route over one or two edges.
+
+**Which edges.** `scene.Compile` lists them. A building gives every roof edge and every
+*convex* vertical corner (a concave corner faces into the building's own notch, and a path
+round it would pass through the walls on either side). A free-standing wall gives every polygon
+edge except one lying along its lowest point, which is where it meets the ground. Edges carry
+readable labels: `roof 2-3`, `corner 4`, `top 3-4`, `end 2-3`.
+
+**When.** Only when the direct line is blocked. The candidate edges are the edges of the objects
+that block it: the solver walks the blocked segment hit by hit and collects their owners. That
+keeps a city grid from trying every edge in the scene for every listener.
+
+**The route.** Sound over an edge takes the shortest path that touches it. At that point the
+path makes the same angle with the edge on the way in and on the way out (Keller's law, the
+edge version of the law of reflection).
+
+- One edge: unfold the two legs into a plane, and the touching point is where the straight line
+  between the unfolded ends crosses the edge. Closed form, in `edgePoint`.
+- Two edges: the length is a smooth function of the two positions along the edges. Two sweeps
+  of the one-edge solution give a starting point, then Newton's method with the exact 2×2
+  Hessian runs until a step moves the points by less than 1e-11 m, for at most 50 steps. The
+  length is convex in the two positions, so there is one minimum. This replaced alternating
+  the one-edge solution, which needed up to 200 sweeps and made a 1 m grid of the example street
+  more than twice as slow.
+
+A route is rejected if a touching point lies within 1 µm of an edge's end (it would really be
+going round the corner, which is a different edge), if any leg is blocked, if the leg between
+two edges passes through the inside of a building (tested at its midpoint), or if both edges
+belong to the same thin wall, which would let sound run along the wall's face from one end to
+the other.
+
+**The level.** With z the extra distance the route travels compared with the straight line, the
+screening in band b is
+
+    D_z = 10 lg(3 + (C2/λ_b) C3 z),   C2 = 20
+
+capped at 20 dB for one edge and 25 dB for two. For two edges separated by e,
+C3 = (1 + (5λ/e)²) / (1/3 + (5λ/e)²), which tends to 3 as the edges move apart. The path's
+energy is the direct-path formula over the *straight-line* distance, times 10^(−D_z/10); its delay
+comes from the route's real length. The tests compare D_z with the Kurze-Anderson formula it
+descends from: with C2 = 40 they agree within 1 dB for Fresnel numbers from 0.1 to 20.
+
+**Near the shadow edge.** On the lit side, close to the boundary, ISO 9613-2 uses the same
+formula with z negative: the direct line clears the edge by less than a Fresnel zone, and the
+low bands are still partly screened. The term drops out once the bracket reaches 1, which for
+the lowest band (63 Hz) is a clearance of about 0.55 m, so only edges within that reach are
+checked. At the boundary both sides give 10 lg 3 = 4.8 dB. Without this, the level would jump
+by 4.8 dB where the line of sight is cut; a test raises a listener through the boundary and
+checks the step is under 0.01 dB.
+
+**Checks.** Keller's law holds at the touching point in 1 000 random one-edge cases. A path over
+a long thin wall matches its analytic length and level. Round a box-shaped building there are
+exactly three paths (over the roof, round each side), each of known length. Swapping source and
+listener gives the same diffracted paths. And [`validation/barrier.py`](../validation/barrier.py)
+finds the touching point by golden-section search and prices it with its own copy of the
+formula: for five listeners behind and just above a 4 m wall, the Go and numpy answers agree to
+1e-14 m and 1e-13 dB. CI runs it on every push.
+
+**What it is not.** The ISO formula is an engineering fit for energy, not a wave solution, and
+it assumes the ground effect is folded into C2. It is the standard used for outdoor noise
+prediction, which is what this tool is for, but near a single edge in open air a wave method
+(the uniform theory of diffraction, or Biot-Tolstoy-Medwin) would be more exact.
 
 ## Impulse responses
 
@@ -172,9 +239,9 @@ depend on the number of workers (tested with 1 and 8, and under the race detecto
 
 ## What is not modelled yet
 
-- Diffraction. A listener with no line of sight and no reflection gets nothing. Real sound bends
-  round building corners and over barriers; that is milestone 2 (uniform theory of diffraction
-  or the Biot-Tolstoy-Medwin edge model).
+- Sound that reflects and then bends, or bends round more than two edges. Diffraction is only
+  tried on the way straight from source to listener, so the edges of the reflected beams in the
+  level map are still sharp, and a few cells that would need three edges hear nothing.
 - Scattering. Every reflection is perfectly specular. Real facades scatter part of the energy.
 - Phase and interference. Paths add as energies. Near the ground at low frequencies, the real
   direct and ground-reflected waves interfere, and that is not captured.

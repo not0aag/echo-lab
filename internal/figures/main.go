@@ -1,7 +1,7 @@
 // Command figures draws the pictures in the README from the engine's own
 // output. Run it from the repository root:
 //
-//	go test ./internal/bvh/ ./dsp/ -run '^$' -bench . -benchmem > docs/benchmarks.txt
+//	go test ./internal/bvh/ ./dsp/ ./acoustics/ ./ir/ ./sim/ -run '^$' -bench . -benchmem > docs/benchmarks.txt
 //	go run ./internal/figures
 //
 // It reads the example scenes and docs/benchmarks.txt and writes SVG files
@@ -41,6 +41,7 @@ func main() {
 	heatmap(canyon, field)
 	whatIf(canyon, field)
 	bandsFigure()
+	shadowFigure()
 	bvhFigure()
 	stats(canyon)
 }
@@ -164,7 +165,7 @@ func heatImage(f *sim.Field, colour func(sim.Cell) color.RGBA) *image.RGBA {
 	return img
 }
 
-const levelLo, levelHi = -50.0, -15.0
+const levelLo, levelHi = -65.0, -15.0
 
 func levelColour(stops []string, none color.RGBA) func(sim.Cell) color.RGBA {
 	return func(c sim.Cell) color.RGBA {
@@ -196,7 +197,8 @@ func banner(l loaded, f *sim.Field) {
 	s.text(66, 214, 22, darkSoft, "start", "400", "Where sound goes in a city street,")
 	s.text(66, 244, 22, darkSoft, "start", "400", "computed path by path in Go.")
 	s.text(66, 312, 15, "#6f7782", "start", "400", "Sound level from a busker at 1.5 m height,")
-	s.text(66, 334, 15, "#6f7782", "start", "400", "every 0.5 m, with reflections off walls and ground.")
+	s.text(66, 334, 15, "#6f7782", "start", "400", "every 0.5 m, with reflections and")
+	s.text(66, 356, 15, "#6f7782", "start", "400", "sound bending round edges.")
 	s.save(filepath.Join(out, "banner.svg"))
 }
 
@@ -347,13 +349,17 @@ func heatmap(l loaded, f *sim.Field) {
 	H := p.height(b) + 165
 	s := newSVG(W, H, surface)
 	s.text(40, 42, 20, ink, "start", "700", "Sound level across the street, from one busker")
-	img := heatImage(f, levelColour(seqBlue, color.RGBA{0xf1, 0xf1, 0xf1, 255}))
+	// Cells with no path are left transparent over grey hatching, so they
+	// cannot be mistaken for the faintest blue.
+	s.raw(`<defs><pattern id="none" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="%s"/><line x1="0" y1="0" x2="0" y2="6" stroke="#b9bec6" stroke-width="1.5"/></pattern></defs>`, shadowFil)
+	s.rect(p.x0, p.y0, W-80, p.height(b), "url(#none)", "")
+	img := heatImage(f, levelColour(seqBlue, color.RGBA{}))
 	s.raster(img, p.x0, p.y0, W-80, p.height(b))
 	drawScene(s, l, p, true, false)
 	marker(s, p, l.scene.Sources[0].Position, "#f47230", "busker", false)
 	colourbar(s, 40, H-70, 320, seqBlue, levelLo, levelHi, "dB")
-	s.rect(400, H-70, 18, 12, shadowFil, `stroke="#cccccc"`)
-	s.text(426, H-60, 12, inkSoft, "start", "400", "no path at all (sound bending round corners is not modelled yet)")
+	s.rect(400, H-70, 18, 12, "url(#none)", `stroke="#b9bec6"`)
+	s.text(426, H-60, 12, inkSoft, "start", "400", "no path found (inside a building, or round more than two edges)")
 	s.text(40, H-12, 12, inkSoft, "start", "400", "Level relative to 1 m from the source, averaged over the 63 Hz to 8 kHz bands, at 1.5 m height, every 0.5 m.")
 	s.save(filepath.Join(out, "heatmap.svg"))
 }
@@ -573,8 +579,8 @@ func stats(canyon loaded) {
 	for x := b.Min.X; x <= b.Max.X; x += 2 {
 		for y := b.Min.Y; y <= b.Max.Y; y += 2 {
 			r := geom.V(x, y, 1.5)
-			total += len(ex.Paths(ce, r))
-			found += len(gd.Paths(cg, r))
+			total += reflections(ex.Paths(ce, r))
+			found += reflections(gd.Paths(cg, r))
 		}
 	}
 
@@ -592,7 +598,7 @@ func stats(canyon loaded) {
 		{fmt.Sprintf("%.0f× real time", realtime), "streaming a 0.5 s reverb", "in 256-sample blocks"},
 		{fmt.Sprintf("%.0f ms", grid), "to map 14,641 listener", "positions on 4 cores"},
 	}
-	fmt.Printf("stats: guided found %d of %d paths over the canyon grid\n", found, total)
+	fmt.Printf("stats: guided found %d of %d reflected paths over the canyon grid\n", found, total)
 	const W, H = 1200.0, 136.0
 	s := newSVG(W, H, "#f6f7f9")
 	cw := W / float64(len(items))
@@ -606,4 +612,76 @@ func stats(canyon loaded) {
 		s.text(x, 102, 13, inkSoft, "middle", "400", it.l2)
 	}
 	s.save(filepath.Join(out, "stats.svg"))
+}
+
+// shadowFigure cuts a vertical slice through the cross-check wall and shows
+// how far sound bends into its shadow at a low and a high band.
+func shadowFigure() {
+	l := mustLoad("validation/barrier.echo.json")
+	sv := solverFor(l, nil)
+	src := l.scene.Sources[0].Position
+	cands := sv.Candidates(src)
+	const (
+		x0, x1, z1 = -4.0, 60.0, 16.0
+		step       = 0.2
+		W          = 1200.0
+		pw         = W - 80
+	)
+	nx, nz := int((x1-x0)/step), int(z1/step)
+	scale := pw / (x1 - x0)
+	ph := z1 * scale
+	bands := []int{1, 6} // 125 Hz and 4 kHz
+	H := 70 + float64(len(bands))*(ph+56) + 70
+	s := newSVG(W, H, surface)
+	s.text(40, 42, 20, ink, "start", "700", "Behind a 4 m wall, low notes bend further into the shadow")
+	px := func(x float64) float64 { return 40 + (x-x0)*scale }
+	for k, b := range bands {
+		top := 70 + float64(k)*(ph+56) + 26
+		s.text(40, top-10, 14, ink, "start", "600", fmt.Sprintf("%g Hz", band.Centers[b]))
+		img := image.NewRGBA(image.Rect(0, 0, nx, nz))
+		for j := range nz {
+			for i := range nx {
+				p := geom.V(x0+(float64(i)+0.5)*step, 0, (float64(j)+0.5)*step)
+				var g float64
+				for _, path := range sv.Paths(cands, p) {
+					g += path.Gain[b]
+				}
+				c := color.RGBA{0xf1, 0xf1, 0xf1, 255}
+				if g > 0 {
+					q := ramp(seqBlue, (10*math.Log10(g)-levelLo)/(levelHi-levelLo))
+					c = color.RGBA{q[0], q[1], q[2], 255}
+				}
+				img.SetRGBA(i, nz-1-j, c)
+			}
+		}
+		s.raster(img, 40, top, pw, ph)
+		// Line of sight over the top of the wall.
+		zAt := func(x float64) float64 { return src.Z + (4-src.Z)*(x-src.X)/(10-src.X) }
+		xEnd := min(x1, src.X+(z1-src.Z)*(10-src.X)/(4-src.Z))
+		s.line(px(10), top+ph-4*scale, px(xEnd), top+ph-zAt(xEnd)*scale, "#ffffff", 1.5, `stroke-dasharray="6 5"`)
+		s.rect(px(10)-3, top+ph-4*scale, 6, 4*scale, "#8a5a2b", "")
+		s.circle(px(src.X), top+ph-src.Z*scale, 6, "#f47230", `stroke="#1c1c1c" stroke-width="1.5"`)
+		if k == 0 {
+			ang := math.Atan((4-src.Z)/(10-src.X)) * 180 / math.Pi
+			lx, ly := px(36), top+ph-zAt(36)*scale-8
+			s.raw(`<text x="%.1f" y="%.1f" font-size="12" fill="#ffffff" text-anchor="middle" font-weight="600" transform="rotate(%.2f %.1f %.1f)">line of sight over the wall</text>`, lx, ly, -ang, lx, ly)
+		}
+		s.line(40, top+ph, 40+pw, top+ph, "#9aa1aa", 1, "")
+	}
+	colourbar(s, 40, H-70, 320, seqBlue, levelLo, levelHi, "dB")
+	s.text(40, H-12, 12, inkSoft, "start", "400", "Slice through the middle of a 600 m long wall, source 1 m up and 10 m in front. Level relative to 1 m from the source. Plot spans 64 m by 16 m.")
+	s.save(filepath.Join(out, "shadow.svg"))
+}
+
+// reflections counts the paths that bounce at least once. Those are the ones
+// the two searches can disagree on; direct and diffracted paths do not use
+// the candidates.
+func reflections(ps []acoustics.Path) int {
+	n := 0
+	for _, p := range ps {
+		if p.Order() > 0 {
+			n++
+		}
+	}
+	return n
 }

@@ -153,12 +153,13 @@ func TestReflectionMustLandOnTheSurface(t *testing.T) {
 func TestBuildingBlocksAndDisablingRestores(t *testing.T) {
 	src, rcv := geom.V(0, 0, 1.5), geom.V(30, 0, 1.5)
 	objs := []scene.Object{box("b", "brickwork", 10, -20, 20, 20, 15)}
-	s := solver(t, compile(t, objs...), nil)
+	noDiffraction := func(o *Options) { o.MaxDiffraction = 0 }
+	s := solver(t, compile(t, objs...), noDiffraction)
 	if ps := s.Paths(s.Candidates(src), rcv); len(ps) != 0 {
 		t.Errorf("behind a long building: %d paths, want 0 without diffraction", len(ps))
 	}
 	objs[0].Disabled = true
-	s = solver(t, compile(t, objs...), nil)
+	s = solver(t, compile(t, objs...), noDiffraction)
 	if ps := s.Paths(s.Candidates(src), rcv); len(ps) != 1 {
 		t.Errorf("building disabled: %d paths, want the direct one", len(ps))
 	}
