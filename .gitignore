@@ -1,0 +1,7 @@
+/echo-lab
+/echo-lab.exe
+*.wav
+/dist/
+*.out
+*.test
+*.prof

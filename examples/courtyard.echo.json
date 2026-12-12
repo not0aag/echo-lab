@@ -1,0 +1,189 @@
+{
+  "format": "echo-scene",
+  "version": 1,
+  "name": "Courtyard (invented)",
+  "provenance": [
+    "Invented: a 24 by 18 m courtyard closed on four sides, with one 6 m gap. Not a real place."
+  ],
+  "objects": [
+    {
+      "id": "yard",
+      "kind": "ground",
+      "material": "pavement",
+      "footprint": [
+        [
+          -40,
+          -40
+        ],
+        [
+          40,
+          -40
+        ],
+        [
+          40,
+          40
+        ],
+        [
+          -40,
+          40
+        ]
+      ]
+    },
+    {
+      "id": "north",
+      "kind": "building",
+      "material": "brickwork",
+      "footprint": [
+        [
+          -15,
+          9
+        ],
+        [
+          15,
+          9
+        ],
+        [
+          15,
+          15
+        ],
+        [
+          -15,
+          15
+        ]
+      ],
+      "height": 15
+    },
+    {
+      "id": "south",
+      "kind": "building",
+      "material": "brickwork",
+      "footprint": [
+        [
+          -15,
+          -15
+        ],
+        [
+          15,
+          -15
+        ],
+        [
+          15,
+          -9
+        ],
+        [
+          -15,
+          -9
+        ]
+      ],
+      "height": 15
+    },
+    {
+      "id": "west",
+      "kind": "building",
+      "material": "concrete",
+      "footprint": [
+        [
+          -18,
+          -15
+        ],
+        [
+          -12,
+          -15
+        ],
+        [
+          -12,
+          15
+        ],
+        [
+          -18,
+          15
+        ]
+      ],
+      "height": 15
+    },
+    {
+      "id": "east-a",
+      "kind": "building",
+      "material": "glass",
+      "footprint": [
+        [
+          12,
+          -15
+        ],
+        [
+          18,
+          -15
+        ],
+        [
+          18,
+          -3
+        ],
+        [
+          12,
+          -3
+        ]
+      ],
+      "height": 15
+    },
+    {
+      "id": "east-b",
+      "kind": "building",
+      "material": "glass",
+      "footprint": [
+        [
+          12,
+          3
+        ],
+        [
+          18,
+          3
+        ],
+        [
+          18,
+          15
+        ],
+        [
+          12,
+          15
+        ]
+      ],
+      "height": 15
+    }
+  ],
+  "sources": [
+    {
+      "id": "fountain",
+      "position": [
+        -4,
+        0,
+        1
+      ]
+    }
+  ],
+  "listeners": [
+    {
+      "id": "bench",
+      "position": [
+        6,
+        4,
+        1.2
+      ]
+    },
+    {
+      "id": "gap",
+      "position": [
+        15,
+        0,
+        1.5
+      ]
+    },
+    {
+      "id": "outside",
+      "position": [
+        30,
+        -10,
+        1.5
+      ]
+    }
+  ]
+}

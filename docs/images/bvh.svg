@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="460" viewBox="0 0 1200 460" font-family='Inter, "Helvetica Neue", Arial, sans-serif'>
+<rect x="0.0" y="0.0" width="1200.0" height="460.0" fill="#ffffff" />
+<text x="40.0" y="40.0" font-size="20" fill="#191919" text-anchor="start" font-weight="700">Time to find the first wall a ray hits</text>
+<line x1="90.0" y1="360.0" x2="1000.0" y2="360.0" stroke="#e6e6e6" stroke-width="1" />
+<text x="80.0" y="364.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">100 ns</text>
+<line x1="90.0" y1="287.5" x2="1000.0" y2="287.5" stroke="#e6e6e6" stroke-width="1" />
+<text x="80.0" y="291.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">1 µs</text>
+<line x1="90.0" y1="215.0" x2="1000.0" y2="215.0" stroke="#e6e6e6" stroke-width="1" />
+<text x="80.0" y="219.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10 µs</text>
+<line x1="90.0" y1="142.5" x2="1000.0" y2="142.5" stroke="#e6e6e6" stroke-width="1" />
+<text x="80.0" y="146.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">100 µs</text>
+<line x1="90.0" y1="70.0" x2="1000.0" y2="70.0" stroke="#e6e6e6" stroke-width="1" />
+<text x="80.0" y="74.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">1 ms</text>
+<text x="90.0" y="382.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100</text>
+<text x="393.3" y="382.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">1000</text>
+<text x="696.7" y="382.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">10000</text>
+<text x="1000.0" y="382.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">100000</text>
+<text x="545.0" y="406.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">triangles in the scene</text>
+<polyline points="90.0,306.5 393.3,276.6 696.7,249.9 1000.0,235.5" fill="none" stroke="#257de0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="90.0" cy="306.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="393.3" cy="276.6" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="696.7" cy="249.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="1000.0" cy="235.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="1012.0" y="249.5" font-size="13" fill="#191919" text-anchor="start" font-weight="400">BVH, surface-area split</text>
+<polyline points="90.0,305.9 393.3,276.2 696.7,247.4 1000.0,235.9" fill="none" stroke="#f47230" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="90.0" cy="305.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="393.3" cy="276.2" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="696.7" cy="247.4" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="1000.0" cy="235.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="1012.0" y="229.9" font-size="13" fill="#191919" text-anchor="start" font-weight="400">BVH, median split</text>
+<polyline points="90.0,274.3 393.3,200.7 696.7,126.7" fill="none" stroke="#00b894" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+<circle cx="90.0" cy="274.3" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="393.3" cy="200.7" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="696.7" cy="126.7" r="4.5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="708.7" y="130.7" font-size="13" fill="#191919" text-anchor="start" font-weight="400">every triangle</text>
+<text x="90.0" y="442.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Random triangle soup, 1024 random rays, one core. On random triangles the two ways of splitting the tree tie. From docs/benchmarks.txt.</text>
+</svg>

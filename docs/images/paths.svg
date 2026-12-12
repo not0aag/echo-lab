@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650.258064516129" viewBox="0 0 1200 650.258064516129" font-family='Inter, "Helvetica Neue", Arial, sans-serif'>
+<rect x="0.0" y="0.0" width="1200.0" height="650.3" fill="#ffffff" />
+<text x="40.0" y="42.0" font-size="20" fill="#191919" text-anchor="start" font-weight="700">15 ways the busker reaches the café</text>
+<clipPath id="plan"><rect x="40" y="70" width="1120" height="520.3"/></clipPath><g clip-path="url(#plan)">
+<polygon points="76.1,229.0 292.9,229.0 292.9,127.8 76.1,127.8" fill="#3d3f45" stroke="#000000" stroke-opacity="0.25" stroke-width="1"/>
+<text x="184.5" y="176.4" font-size="13" fill="#d9d9d9" text-anchor="middle" font-weight="600">terrace-1</text>
+<text x="184.5" y="192.4" font-size="11" fill="#a8a8a8" text-anchor="middle" font-weight="400">brickwork, 12 m</text>
+<polygon points="307.4,229.0 509.7,229.0 509.7,142.3 307.4,142.3" fill="#3d3f45" stroke="#000000" stroke-opacity="0.25" stroke-width="1"/>
+<text x="408.5" y="183.6" font-size="13" fill="#d9d9d9" text-anchor="middle" font-weight="600">terrace-2</text>
+<text x="408.5" y="199.6" font-size="11" fill="#a8a8a8" text-anchor="middle" font-weight="400">brickwork, 14 m</text>
+<polygon points="524.1,229.0 798.7,229.0 798.7,113.4 524.1,113.4" fill="#3d3f45" stroke="#000000" stroke-opacity="0.25" stroke-width="1"/>
+<text x="661.4" y="169.2" font-size="13" fill="#d9d9d9" text-anchor="middle" font-weight="600">terrace-3</text>
+<text x="661.4" y="185.2" font-size="11" fill="#a8a8a8" text-anchor="middle" font-weight="400">brickwork, 11 m</text>
+<polygon points="148.4,546.9 726.5,546.9 726.5,373.5 148.4,373.5" fill="#3d3f45" stroke="#000000" stroke-opacity="0.25" stroke-width="1"/>
+<text x="437.4" y="458.2" font-size="13" fill="#d9d9d9" text-anchor="middle" font-weight="600">office</text>
+<text x="437.4" y="474.2" font-size="11" fill="#a8a8a8" text-anchor="middle" font-weight="400">glass, 42 m</text>
+<polygon points="943.2,590.3 1102.2,590.3 1102.2,12.2 943.2,12.2" fill="#3d3f45" stroke="#000000" stroke-opacity="0.25" stroke-width="1"/>
+<text x="1022.7" y="299.2" font-size="13" fill="#d9d9d9" text-anchor="middle" font-weight="600">garage</text>
+<text x="1022.7" y="315.2" font-size="11" fill="#a8a8a8" text-anchor="middle" font-weight="400">concrete, 16 m</text>
+<line x1="762.6" y1="344.6" x2="762.6" y2="272.3" stroke="#8a5a2b" stroke-width="4" stroke-linecap="round"/>
+<rect x="768.6" y="252.3" width="122.0" height="18.0" fill="#ffffff" rx="3" fill-opacity="0.9"/>
+<text x="774.6" y="265.3" font-size="12" fill="#191919" text-anchor="start" font-weight="600">3 m wooden barrier</text>
+<polyline points="365.2,286.8 457.1,229.0 687.0,373.5 762.6,326.0 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="457.1" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="687.0" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="762.6" cy="326.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 416.2,373.5 501.2,229.0 586.2,373.5 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="416.2" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="501.2" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="586.2" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 581.9,373.5 590.0,370.3 762.6,301.2 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="581.9" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="590.0" cy="370.3" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="762.6" cy="301.2" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 581.9,373.5 762.6,301.2 654.2,257.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="581.9" cy="373.5" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="762.6" cy="301.2" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 409.6,229.0 520.8,373.5 632.0,229.0 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="409.6" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="520.8" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="632.0" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 417.7,229.0 493.6,312.5 549.1,373.5 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="417.7" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="493.6" cy="312.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="549.1" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 417.7,229.0 549.1,373.5 654.2,257.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="417.7" cy="229.0" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="549.1" cy="373.5" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 461.5,373.5 493.6,344.6 622.1,229.0 654.2,257.9" fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="461.5" cy="373.5" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="493.6" cy="344.6" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="622.1" cy="229.0" r="3.5" fill="#f2a600" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 461.5,373.5 622.1,229.0 654.2,257.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="461.5" cy="373.5" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="622.1" cy="229.0" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 489.0,373.5 493.6,370.3 654.2,257.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="489.0" cy="373.5" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="493.6" cy="370.3" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 489.0,373.5 654.2,257.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="489.0" cy="373.5" r="3.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 493.6,248.2 557.8,229.0 654.2,257.9" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="493.6" cy="248.2" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<circle cx="557.8" cy="229.0" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 557.8,229.0 654.2,257.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="557.8" cy="229.0" r="3.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 493.6,273.9 654.2,257.9" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="493.6" cy="273.9" r="3.5" fill="#f47230" stroke="#ffffff" stroke-width="1.5"/>
+<polyline points="365.2,286.8 654.2,257.9" fill="none" stroke="#257de0" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.9"/>
+<circle cx="365.2" cy="286.8" r="7" fill="#191919" stroke="#ffffff" stroke-width="2"/>
+<text x="376.2" y="290.8" font-size="13" fill="#191919" text-anchor="start" font-weight="600">busker</text>
+<circle cx="654.2" cy="257.9" r="7" fill="#191919" stroke="#ffffff" stroke-width="2"/>
+<text x="665.2" y="261.9" font-size="13" fill="#191919" text-anchor="start" font-weight="600">café</text>
+</g>
+<line x1="40.0" y1="617.3" x2="66.0" y2="617.3" stroke="#257de0" stroke-width="3" stroke-linecap="round"/>
+<text x="74.0" y="622.3" font-size="14" fill="#191919" text-anchor="start" font-weight="400">direct (1)</text>
+<line x1="166.0" y1="617.3" x2="192.0" y2="617.3" stroke="#f47230" stroke-width="3" stroke-linecap="round"/>
+<text x="200.0" y="622.3" font-size="14" fill="#191919" text-anchor="start" font-weight="400">1 reflection (3)</text>
+<line x1="336.4" y1="617.3" x2="362.4" y2="617.3" stroke="#00b894" stroke-width="3" stroke-linecap="round"/>
+<text x="370.4" y="622.3" font-size="14" fill="#191919" text-anchor="start" font-weight="400">2 reflections (5)</text>
+<line x1="514.2" y1="617.3" x2="540.2" y2="617.3" stroke="#f2a600" stroke-width="3" stroke-linecap="round"/>
+<text x="548.2" y="622.3" font-size="14" fill="#191919" text-anchor="start" font-weight="400">3 reflections (6)</text>
+<text x="1160.0" y="622.3" font-size="12" fill="#666666" text-anchor="end" font-weight="400">Plan view. Ground reflections are drawn but run straight in plan.</text>
+</svg>

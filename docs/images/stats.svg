@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="136" viewBox="0 0 1200 136" font-family='Inter, "Helvetica Neue", Arial, sans-serif'>
+<rect x="0.0" y="0.0" width="1200.0" height="136.0" fill="#f6f7f9" />
+<text x="150.0" y="56.0" font-size="30" fill="#191919" text-anchor="middle" font-weight="700">63 / 63</text>
+<text x="150.0" y="84.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">room echoes match an</text>
+<text x="150.0" y="102.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">independent numpy model</text>
+<line x1="300.0" y1="24.0" x2="300.0" y2="112.0" stroke="#dcdfe4" stroke-width="1" />
+<text x="450.0" y="56.0" font-size="30" fill="#191919" text-anchor="middle" font-weight="700">50×</text>
+<text x="450.0" y="84.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">faster ray queries than testing</text>
+<text x="450.0" y="102.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">all 10,000 triangles</text>
+<line x1="600.0" y1="24.0" x2="600.0" y2="112.0" stroke="#dcdfe4" stroke-width="1" />
+<text x="750.0" y="56.0" font-size="30" fill="#191919" text-anchor="middle" font-weight="700">70× real time</text>
+<text x="750.0" y="84.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">streaming a 0.5 s reverb</text>
+<text x="750.0" y="102.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">in 256-sample blocks</text>
+<line x1="900.0" y1="24.0" x2="900.0" y2="112.0" stroke="#dcdfe4" stroke-width="1" />
+<text x="1050.0" y="56.0" font-size="30" fill="#191919" text-anchor="middle" font-weight="700">19 ms</text>
+<text x="1050.0" y="84.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">to map 14,641 listener</text>
+<text x="1050.0" y="102.0" font-size="13" fill="#666666" text-anchor="middle" font-weight="400">positions on 4 cores</text>
+</svg>
