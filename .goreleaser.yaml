@@ -1,0 +1,42 @@
+# Release builds of echo-lab. Only the platforms CI tests on are built:
+# Linux on amd64, macOS on arm64 and Windows on amd64. Add one here only
+# after adding it to the test matrix in .github/workflows/ci.yml.
+version: 2
+
+project_name: echo-lab
+
+builds:
+  - id: echo-lab
+    main: ./cmd/echo-lab
+    binary: echo-lab
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    targets:
+      - linux_amd64_v1
+      - darwin_arm64
+      - windows_amd64_v1
+
+archives:
+  - formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  sort: asc
+
+release:
+  draft: true

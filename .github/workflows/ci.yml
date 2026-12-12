@@ -130,3 +130,39 @@ jobs:
           git diff --exit-code ../docs/images/plan-view.svg
         env:
           ECHO_LAB: ${{ runner.temp }}/echo-lab
+
+  release-build:
+    # Builds the release binary for the runner's own platform with the
+    # release config and runs it, so every target in .goreleaser.yaml is
+    # started at least once on its own OS.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - name: check the release config
+        run: go run github.com/goreleaser/goreleaser/v2@v2.20.6 check
+      - name: build this platform's release binary
+        run: go run github.com/goreleaser/goreleaser/v2@v2.20.6 build --snapshot --clean --single-target --output ./echo-lab-release
+      - name: the binary reports its version and serves the page
+        run: |
+          exe=./echo-lab-release
+          [ -f "$exe.exe" ] && exe="$exe.exe"
+          "$exe" version | grep -q '^echo-lab 0.0.0-SNAPSHOT-'
+          "$exe" serve -addr 127.0.0.1:8411 -quiet > serve.log 2>&1 &
+          pid=$!
+          for _ in $(seq 50); do curl -sf http://127.0.0.1:8411/api/version > /dev/null && break; sleep 0.2; done
+          curl -sf http://127.0.0.1:8411/ | grep -q '<title>echo-lab</title>'
+          curl -sf http://127.0.0.1:8411/api/examples | grep -q canyon
+          kill "$pid"

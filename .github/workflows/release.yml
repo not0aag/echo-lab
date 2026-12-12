@@ -1,0 +1,28 @@
+name: release
+
+# Pushing a tag like v0.3.0 builds the three tested platforms and makes a
+# draft GitHub release with the archives and their checksums. Nothing is
+# public until the draft is published by hand.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27.x"
+          check-latest: true
+      - run: go test ./...
+      - name: build and draft the release
+        run: go run github.com/goreleaser/goreleaser/v2@v2.20.6 release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
