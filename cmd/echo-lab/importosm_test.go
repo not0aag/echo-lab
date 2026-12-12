@@ -71,7 +71,7 @@ func TestImportOSM(t *testing.T) {
 		{[]string{"import-osm", in, "-out", sc, "-source", "43.6,-79.3"}, "NAME=LAT,LON"},
 		{[]string{"import-osm", in, "-out", sc, "-box", "0,0,1,1"}, "no buildings"},
 		{[]string{"import-osm", in, "-out", sc, "-listener", "lobby=43.64630,-79.39000"}, "lobby is inside building way-101"},
-		{[]string{"import-osm", filepath.Join(dir, "missing.json"), "-out", sc}, "no such file"},
+		{[]string{"import-osm", filepath.Join(dir, "missing.json"), "-out", sc}, "missing.json"},
 	} {
 		if code, out := cli(t, c.args...); code == 0 || !strings.Contains(out, c.has) {
 			t.Errorf("%v: exit %d, want %q in:\n%s", c.args[2:], code, c.has, out)

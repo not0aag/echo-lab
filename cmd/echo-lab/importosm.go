@@ -129,7 +129,7 @@ func cmdImportOSM(_ context.Context, args []string, out io.Writer) error {
 	if err := fh.Close(); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "wrote %s: %d buildings (%d of them parts of taller ones)\n", *dst, st.Buildings, st.Parts)
+	fmt.Fprintf(out, "wrote %s: %d buildings (%d of them parts of larger buildings)\n", *dst, st.Buildings, st.Parts)
 	fmt.Fprintf(out, "heights: %d from a height tag, %d from the number of storeys, %d set to %g m\n",
 		st.FromHeight, st.FromLevels, st.Guessed, *height)
 	for _, l := range []struct {
