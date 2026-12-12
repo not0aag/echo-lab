@@ -385,7 +385,8 @@ async function openScene(scene: SceneFile | string) {
     }),
   );
   const first = info.listeners[0];
-  const [lo, hi] = [info.min, info.max];
+  const lo: Vec3 = info.min ?? [0, 0, 0];
+  const hi: Vec3 = info.max ?? [0, 0, 0];
   setListener(first ? { id: first.id, position: first.position } : { position: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 1.5] });
   clearError();
 }

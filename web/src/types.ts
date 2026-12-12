@@ -39,8 +39,9 @@ export interface SceneInfo {
   surfaces: number;
   edges: number;
   triangles: number;
-  min: Vec3;
-  max: Vec3;
+  /** The geometry's bounds; null for a scene with no geometry. */
+  min: Vec3 | null;
+  max: Vec3 | null;
   sources: Point[];
   listeners: Point[];
   materials: { name: string; area_m2: number }[];

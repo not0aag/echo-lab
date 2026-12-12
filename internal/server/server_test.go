@@ -897,3 +897,32 @@ func TestListen(t *testing.T) {
 	status, body = c.do("POST", "/api/scenes/"+id+"/listen", `{"listener":"cafe","position":[1,2,3]}`)
 	want(t, status, body, http.StatusBadRequest, "bad_listener")
 }
+
+// A scene with sources but no geometry is allowed: everything hears only
+// the direct path.
+func TestEmptyScene(t *testing.T) {
+	c := start(t, Config{})
+	status, body := c.do("POST", "/api/scenes", `{"format":"echo-scene","version":1,"objects":[],
+		"sources":[{"id":"s","position":[0,0,1]}],"listeners":[{"id":"l","position":[10,0,1]}]}`)
+	want(t, status, body, http.StatusCreated, "")
+	var info struct {
+		ID  string          `json:"id"`
+		Min json.RawMessage `json:"min"`
+		Max json.RawMessage `json:"max"`
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if string(info.Min) != "null" || string(info.Max) != "null" {
+		t.Errorf("bounds of an empty scene: %s", body)
+	}
+	status, body = c.do("POST", "/api/scenes/"+info.ID+"/paths", `{"listener":"l"}`)
+	want(t, status, body, http.StatusOK, "")
+	var pl report.PathList
+	_ = json.Unmarshal(body, &pl)
+	if len(pl.Paths) != 1 || pl.Paths[0].Order != 0 {
+		t.Errorf("paths in an empty scene: %s", body)
+	}
+	status, body = c.do("POST", "/api/jobs", map[string]any{"kind": "grid", "scene": info.ID, "grid": map[string]any{"step": 1}})
+	want(t, status, body, http.StatusBadRequest, "bad_job")
+}

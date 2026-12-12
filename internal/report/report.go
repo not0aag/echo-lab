@@ -154,13 +154,15 @@ type Material struct {
 
 // Scene summarises a compiled scene.
 type Scene struct {
-	Name      string     `json:"name"`
-	Objects   int        `json:"objects"`
-	Surfaces  int        `json:"surfaces"`
-	Edges     int        `json:"edges"`
-	Triangles int        `json:"triangles"`
-	Min       geom.Vec3  `json:"min"`
-	Max       geom.Vec3  `json:"max"`
+	Name      string `json:"name"`
+	Objects   int    `json:"objects"`
+	Surfaces  int    `json:"surfaces"`
+	Edges     int    `json:"edges"`
+	Triangles int    `json:"triangles"`
+	// Min and Max bound the geometry; both are null for a scene with
+	// none.
+	Min       *geom.Vec3 `json:"min"`
+	Max       *geom.Vec3 `json:"max"`
 	Sources   []Point    `json:"sources"`
 	Listeners []Point    `json:"listeners"`
 	Materials []Material `json:"materials"`
@@ -170,8 +172,11 @@ type Scene struct {
 // Summary describes scene s compiled to m with diagnostics diags.
 func Summary(s *scene.Scene, m *scene.Model, diags []scene.Diagnostic) Scene {
 	r := Scene{Name: s.Name, Objects: len(s.Objects), Surfaces: len(m.Surfaces), Edges: len(m.Edges), Triangles: len(m.Tris),
-		Min: m.Bounds.Min, Max: m.Bounds.Max, Sources: points(s.Sources), Listeners: points(s.Listeners),
-		Materials: []Material{}, Warnings: []string{}}
+		Sources: points(s.Sources), Listeners: points(s.Listeners), Materials: []Material{}, Warnings: []string{}}
+	if !m.Bounds.IsEmpty() {
+		lo, hi := m.Bounds.Min, m.Bounds.Max
+		r.Min, r.Max = &lo, &hi
+	}
 	area := map[string]float64{}
 	for _, sf := range m.Surfaces {
 		area[sf.Material] += sf.Area
