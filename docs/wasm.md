@@ -5,7 +5,7 @@ The question: could the page run the engine itself, compiled to WebAssembly, ins
 would not need a round trip.
 
 The answer, for now, is no. The wasm build works and gives the same answers as the native one,
-but on this engine it is two to four times slower per core and has only one core. A path query
+but on this engine it is two to four and a half times slower per core and has only one core. A path query
 takes longer in wasm than it takes to ask the local server and get the answer back over HTTP. So
 the page keeps using the server, and the wasm build stays as a tested experiment in
 `cmd/echo-wasm`.

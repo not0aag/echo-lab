@@ -1,5 +1,6 @@
 // Package dsp holds the signal processing the engine needs: an FFT,
-// several ways to convolve, band-splitting filters and WAV files.
+// several ways to convolve, and WAV files. The band-splitting filters
+// are in package ir.
 //
 // Everything here is written against the standard library. The FFT is a
 // plain iterative radix-2 transform; it is not the fastest one possible,

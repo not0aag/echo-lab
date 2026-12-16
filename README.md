@@ -38,7 +38,7 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
   path either exists or it does not. No ray noise.
 - For an 8 by 6 by 3 m room, all 63 echoes up to the third bounce agree with a separate numpy
   implementation in [`validation/crosscheck.py`](validation/crosscheck.py) to 1e-14 m in length
-  and 1e-14 dB in level. CI runs it on every push.
+  and 1e-14 dB in level. CI runs it on every push to main and every pull request.
 - Air absorption follows ISO 9613-1 and is tested against 16 values from the standard's own
   table at 10 °C. All are within 1.3 %.
 - Sound bends over walls and roofs and round building corners, over one edge or two, using the
@@ -56,8 +56,8 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
   117.13 ms rather than the nearest sample.
 - A uniformly partitioned convolver renders a half second reverb in 256-sample blocks at about
   60 times real time, with zero allocations per block.
-- A 121 by 121 listener grid fans out over goroutines and gives the same answer with 1 worker or
-  8, under the race detector.
+- A listener grid fans out over goroutines and gives the same answer with 1 worker or 8, under
+  the race detector.
 - A 2D wave solver measures the ray engine. In a square room the two agree to 40 dB below the
   signal; in the example street the echo paths explain about 80 % of what the cafe hears, and the
   solver shows where the rest comes from.
@@ -103,7 +103,7 @@ barrier. Every line is a path the solver proved is real, not a ray that happened
     4 kHz it is under 9 cm and the shadow is deep.</td>
   </tr>
   <tr>
-    <td colspan="2"><img src="docs/images/bvh.svg" alt="Benchmark chart. Time per closest-hit ray query against number of triangles, on log axes. Testing every triangle grows in a straight line; the BVH stays nearly flat, from 0.5 to 5 microseconds between 100 and 100,000 triangles."></td>
+    <td colspan="2"><img src="docs/images/bvh.svg" alt="Benchmark chart. Time per closest-hit ray query against number of triangles, on log axes. Testing every triangle grows in a straight line; the BVH stays nearly flat, from 0.5 to 6 microseconds between 100 and 100,000 triangles."></td>
   </tr>
   <tr>
     <td colspan="2"><b>Why the BVH matters.</b> Checking whether a path is blocked means asking
@@ -166,7 +166,8 @@ canyon at 80 Hz the 14 echo paths explain about 80 % of the energy at the cafe. 
 matches; the misses come later. They are sound scattered off the building corners and the
 ends of the gaps, which the ray engine only looks at when the direct line is blocked. With the
 same pulse in a street whose two rows of buildings run on with no gaps, the paths explain
-99 %. A test runs both streets on every push.
+99 %. A test runs both streets, with a 40 Hz pulse on a coarser grid, on every push to main and
+every pull request.
 
 <p align="center">
   <img src="docs/images/waves.gif" alt="Animation of the pressure field in the street canyon: a ring leaves the busker, splits on the facades, and a lattice of reflections fills the street while sound leaks out through the gaps between the terraces and round the ends of the buildings." width="80%">
@@ -180,7 +181,7 @@ The solver is checked against the exact solution of a pulse in open air and off 
 where the error drops by a factor of four each time the cells halve, as it should for a second
 order scheme. With no absorbing edge it conserves its own energy to 1e-10 over 3000 steps, and
 the absorbing layer round the grid sends back less than -100 dB. A 10 cm grid of the canyon,
-1841 by 1341 cells and 2000 steps, takes about 12 seconds on 4 cores.
+1841 by 1341 cells and 2000 steps, takes about 15 seconds on 4 cores.
 
 ## Real buildings
 
@@ -417,7 +418,7 @@ limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
 
 ## Engineering notes
 
-There are 134 Go tests, 5 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
+There are 146 Go tests, 5 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
@@ -443,7 +444,7 @@ step. The second was paths that went "round" a building by cutting through it be
 its edges. Those are now rejected, and a test checks that a box-shaped building has exactly
 three ways round it: over the top and past each side.
 
-The server tests drive it over real HTTP. One sends 200 grid jobs under one key, as a front end
+The server tests drive it over real HTTP. One sends 2,000 grid jobs under one key, as a front end
 would while a listener is dragged, and checks that nothing is left queued or running once the
 newest finishes and that no goroutines are left behind. Others cancel a job mid-grid, shut the
 server down with an event stream open, fill the queue, and make a job panic to check that only
@@ -458,9 +459,10 @@ JSON cannot hold, so the upload answered with an empty body. And a job set its s
 moment before it stored its result, so a quick client could get an empty result; CI hit that
 once, and a test now reproduces it on the old code.
 
-CI runs on Linux, macOS and Windows with Go 1.26 and 1.27: gofmt, vet, tests, the race detector,
-a rerun of the saved cafe experiment, staticcheck, govulncheck, `go mod tidy` and `go mod
-verify`, 30 seconds of each fuzzer, both numpy cross-checks, and a check that the README figures
+CI runs vet, the tests, a build and a rerun of the saved cafe experiment on Linux, macOS and
+Windows with Go 1.26 and 1.27, gofmt everywhere but Windows, and the race detector on Linux. One
+Linux job on Go 1.27 runs staticcheck, govulncheck, `go mod tidy` and `go mod verify`, and 30
+seconds of each fuzzer; another runs both numpy cross-checks and checks that the README figures
 still match the code. The page is type-checked, rebuilt and compared with the committed copy,
 and its tests run against a freshly built server. Release builds for Linux on x86-64, macOS on
 Apple silicon and Windows on x86-64, the three platforms the tests run on, are made with
@@ -471,7 +473,7 @@ The wave solver works in 64-bit floats, though 32 would halve its memory. Ahead 
 wavefront the scheme leaves a numerical precursor that decays to tiny values, and in 32 bits
 those become subnormal numbers, which the CPU handles slowly. A benchmark that follows a pulse
 spreading across a 512 by 512 grid measured 32-bit steps at between three and four times the
-cost of 64-bit ones, and a full canyon run took 67 seconds instead of 10.
+cost of 64-bit ones, and a full canyon run took more than six times as long.
 
 The benchmarks in [`docs/benchmarks.txt`](docs/benchmarks.txt) were run on a 4-core Intel Xeon
 cloud VM with `go test -bench . -benchmem`. The speeds in the highlights and the stats card come

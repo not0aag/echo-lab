@@ -185,12 +185,15 @@ exactly three paths (over the roof, round each side), each of known length. Swap
 listener gives the same diffracted paths. And [`validation/barrier.py`](../validation/barrier.py)
 finds the touching point by golden-section search and prices it with its own copy of the
 formula: for five listeners behind and just above a 4 m wall, the Go and numpy answers agree to
-1e-14 m and 1e-13 dB. CI runs it on every push.
+1e-14 m and 1e-13 dB. CI runs it on every push to main and every pull request.
 
 **What it is not.** The ISO formula is an engineering fit for energy, not a wave solution, and
 it assumes the ground effect is folded into C2. It is the standard used for outdoor noise
 prediction, which is what this tool is for, but near a single edge in open air a wave method
-(the uniform theory of diffraction, or Biot-Tolstoy-Medwin) would be more exact.
+(the uniform theory of diffraction, or Biot-Tolstoy-Medwin) would be more exact. It also leaves
+out the standard's meteorological factor K_met, which weakens the screening of long routes to
+allow for sound curving down over the edge with the wind behind it. echo-lab models still air,
+so K_met is 1.
 
 ## Impulse responses
 
@@ -236,6 +239,33 @@ tested against a direct DFT.
 goroutines over an unbuffered channel; the feeder stops on context cancellation and the workers
 drain. Each cell is written by exactly one worker into its own slot, so the result does not
 depend on the number of workers (tested with 1 and 8, and under the race detector).
+
+## What it refuses
+
+A tool that reads files and requests should fail with a message, not run out of memory or write
+nonsense. Most of these limits were added after a review of the code went looking for inputs
+that could do either.
+
+Every coordinate in a scene, including a building's base and top and a ground's height, is
+within ±100 km. A footprint has at most 4096 points, because the self-crossing check and the
+roof triangulation grow with the square of the corners. Every source and listener needs an id,
+and no two sources, or two listeners, may share one. A wall up to 1 mm off flat is accepted and
+its corners are moved onto the best-fit plane, so every triangle of it lies on the plane its
+reflections use.
+
+The guided search takes at most ten million rays. Either search stops with an error past 2^24
+(about 16.8 million) reflection sequences; the largest search in the tests, order 8 exhaustive in
+the wave comparison, needs 7 million. Both check their context, so Ctrl-C, or a client closing
+its request, stops them. A grid is counted in floating point before anything is allocated, so
+one too large to index fails validation instead of panicking in `make`. A wave study runs at
+most 2^20 steps, and the free-field run that prices its paths records at most 2^27 samples, both
+checked before the wave simulation starts.
+
+A WAV file with a NaN or infinite float sample is refused, since one would turn the whole
+rendered file into NaN, and a file decodes to at most 2^27 samples. A band no energy reaches has
+a level of minus infinity, which JSON cannot hold, so levels are reported as at least -300 dB
+(`band.FloorDB`). Output files are written to a temporary file beside the target and renamed
+into place, so an interrupted run leaves the last good file, not half a new one.
 
 ## Where the time goes
 
@@ -370,7 +400,8 @@ because the platform's MIME table differs: on the Windows CI runners `.js` came 
 `application/javascript`. Anything not in the table is a JSON 404.
 
 The page's responses carry their own content security policy: scripts, styles, fonts and
-fetches from the same origin only, images and audio also from `blob:` URLs, no frames, no forms,
+fetches from the same origin only, images also from `blob:` and `data:` URLs and audio from
+`blob:` URLs, no frames, no forms,
 no base URL. There is no inline script, style attribute or event handler, which a Go test checks
 on the built HTML. API responses keep `default-src 'none'`.
 
@@ -432,7 +463,10 @@ after the final state so that `EventSource` clients know to close rather than re
 A job's `key` names what it is for, such as the level map for the current scene. Submitting a
 job with a key cancels every unfinished job with the same key first, so as a listener is dragged
 only the newest request runs, and an old one can never finish after a newer one and overwrite it
-in the client.
+in the client. The server checks there is room in the queue before cancelling anything,
+counting the place a replaced queued job gives back, so a refused job never also stops the one it
+was meant to replace. A finished job drops the closure that held its inputs and keeps only its
+result.
 
 Shutdown cancels every job, wakes every stream through a shared channel, waits for running jobs
 to return and then lets `http.Server.Shutdown` finish. A grid notices cancellation between rows.
@@ -580,7 +614,7 @@ The fields can be float32 or float64. float32 halves the memory traffic and in `
 is about 15 % faster per step on one core, but ahead of an expanding wavefront the scheme leaves a numerical
 precursor that decays to tiny values, and in float32 these become subnormal numbers, which x86
 processors handle far more slowly. A benchmark of a pulse spreading over a 512 by 512 grid
-measured float32 at 3 to 4 times the cost per cell of float64, and the canyon run took 67 s instead of 10. `Study` uses float64.
+measured float32 at 3 to 4 times the cost per cell of float64, and the canyon run took more than six times as long. `Study` uses float64.
 
 ## What is not modelled yet
 

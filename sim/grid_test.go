@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"math"
-	"sync/atomic"
 	"testing"
 
 	"github.com/not0aag/echo-lab/acoustics"
@@ -43,13 +42,18 @@ func TestResultDoesNotDependOnWorkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var calls atomic.Int32
-	many, err := Run(context.Background(), s, src, testGrid, 8, func(done, total int) { calls.Add(1) })
+	// The callback is called one at a time, so a plain variable will do
+	// and the race detector checks it.
+	calls, inOrder := 0, true
+	many, err := Run(context.Background(), s, src, testGrid, 8, func(done, total int) {
+		calls++
+		inOrder = inOrder && done == calls
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if int(calls.Load()) != many.NY {
-		t.Errorf("progress called %d times for %d rows", calls.Load(), many.NY)
+	if calls != many.NY || !inOrder {
+		t.Errorf("progress called %d times for %d rows, in order: %v", calls, many.NY, inOrder)
 	}
 	for k := range one.Cells {
 		if one.Cells[k] != many.Cells[k] {
