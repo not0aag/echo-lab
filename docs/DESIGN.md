@@ -237,6 +237,46 @@ goroutines over an unbuffered channel; the feeder stops on context cancellation 
 drain. Each cell is written by exactly one worker into its own slot, so the result does not
 depend on the number of workers (tested with 1 and 8, and under the race detector).
 
+## Where the time goes
+
+A CPU profile of `BenchmarkRun` (the 121 by 121 street grid) puts about three quarters of the
+time in the diffraction search. A listener in shadow tries every edge of every object that blocks
+the line, and every ordered pair of them, and each pair runs a short Newton solve and up to three
+visibility rays. A third of the 486,000 pair solves on that grid fail, nearly all of them on two
+edges that share a corner, where the shortest route is the corner itself: Newton heads for a
+point where the path has no gradient and gives up after 6 to 14 steps, against 3 or 4 for a pair
+that converges. Pairs that share a corner can still have a real answer away from it (about 30,000
+did on that grid), so they are not skipped.
+
+Four changes came out of the profile, each kept only because the outputs stayed bit for bit the
+same (a test hashes every path on both example scenes) and the benchmarks moved:
+
+- edge lengths and unit directions are worked out once in `NewSolver`, not for every pair at every
+  listener;
+- the spreading loss of a diffracted path depends only on the straight-line distance, so it is
+  computed once per listener rather than once per path, which removes half the `math.Pow` calls;
+- the inside-the-building test for a two-edge route, a handful of comparisons, runs before the
+  visibility rays instead of after them;
+- the BVH's box test reads the node's float32 bounds directly instead of first copying them into a
+  `geom.AABB`.
+
+Measured on the 4-core VM with base and new test binaries run alternately, eight runs each:
+`BenchmarkRun` 23 % faster on one worker and 12 % on four, `BenchmarkDiffraction` 16 to 24 %,
+`BenchmarkPaths` 12 to 15 %, and a full `echo-lab grid -step 0.5` of the canyon from 1.76 s to 1.39 s
+with byte-identical output.
+
+Profile-guided optimisation was tried with a profile merged from the grid, path, wave, convolution
+and impulse benchmarks. The differences were inside the run-to-run noise (between 5 % better and
+6 % worse, none significant), so there is no `default.pgo`. Removing the bounds checks from the
+wave solver's inner loops made no measurable difference either; that loop is limited by memory,
+not by instructions.
+
+The same pass found that `BenchmarkStep` was misleading. It injected one pulse and ran on, so a
+setting that ran faster did more steps, reached the stage where float32 fills with subnormal
+numbers sooner, and looked slower: float32 with four workers came out behind one worker. It now
+restarts from a field of ordinary numbers every 64 steps, and float32 scales from 3.9 ms a step
+on one worker to 1.5 ms on four.
+
 ## Experiments
 
 An experiment file (`echo-experiment`, version 1) holds a scene, the settings to run it with
