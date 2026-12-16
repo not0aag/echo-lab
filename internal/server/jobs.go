@@ -96,6 +96,12 @@ func (j *job) finish(state State, msg string, out output) {
 	j.update(func(st *Status) {
 		j.out = out
 		st.State, st.Error, st.Finished = state, msg, &now
+		// The closure holds the job's inputs, a whole decoded scene for
+		// an experiment, which a finished job has no more use for. Only
+		// the goroutine running the job, or one holding the pool's lock
+		// while the job is still queued, gets here, so this does not race
+		// with the worker's read of it.
+		j.work = nil
 	})
 }
 
@@ -144,15 +150,30 @@ func (m *jobs) submit(kind, key string, w work) (*job, error) {
 		return nil, errClosed
 	}
 	id := newID()
-	if key != "" {
-		for _, old := range m.order {
-			if old.st.Key == key {
-				m.stopLocked(old, fmt.Errorf("replaced by job %s", id))
+	// Work out whether there will be room before cancelling anything, so
+	// a refused job does not also stop the one it was meant to replace.
+	// A replaced job that is still queued leaves the queue at once and
+	// becomes finished, so it makes room in both.
+	var replaced []*job
+	freed := 0
+	for _, old := range m.order {
+		if key != "" && old.st.Key == key {
+			if s, _ := old.status(); !s.State.final() {
+				replaced = append(replaced, old)
+				if slices.Contains(m.pending, old) {
+					freed++
+				}
 			}
 		}
 	}
-	if len(m.pending) >= m.queued {
+	if len(m.pending)-freed >= m.queued {
 		return nil, errBusy
+	}
+	if len(m.order) >= m.kept && freed == 0 && !slices.ContainsFunc(m.order, func(j *job) bool { s, _ := j.status(); return s.State.final() }) {
+		return nil, errBusy
+	}
+	for _, old := range replaced {
+		m.stopLocked(old, fmt.Errorf("replaced by job %s", id))
 	}
 	for len(m.order) >= m.kept {
 		i := slices.IndexFunc(m.order, func(j *job) bool { s, _ := j.status(); return s.State.final() })
