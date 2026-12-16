@@ -299,3 +299,23 @@ func FuzzDecode(f *testing.F) {
 		}
 	})
 }
+
+func TestProgressNamesEachVariant(t *testing.T) {
+	e := study()
+	e.Settings.Grid = &sim.Grid{Min: [2]float64{-40, -40}, Max: [2]float64{70, 70}, Step: 10, Height: 1.5}
+	rows := map[string]int{}
+	if _, err := Simulate(context.Background(), e, func(variant string, done, total int) {
+		rows[variant] = max(rows[variant], done)
+		if done > total {
+			t.Errorf("%s: %d of %d rows", variant, done, total)
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ny := 12 // (70 - -40) / 10 + 1
+	for _, v := range e.Variants {
+		if rows[v.Name] != ny {
+			t.Errorf("variant %q reported %d of %d rows", v.Name, rows[v.Name], ny)
+		}
+	}
+}

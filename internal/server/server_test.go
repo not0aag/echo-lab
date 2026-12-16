@@ -721,14 +721,22 @@ func TestExperimentJobs(t *testing.T) {
 	if last := events[len(events)-1]; last.name != "done" {
 		t.Fatalf("ended with %+v", last)
 	}
-	stages := map[string]bool{}
+	// A stream sends the newest status each time it wakes, so a variant
+	// that finishes between two wakes may never be seen; macOS CI showed
+	// that. The experiment package's tests check every variant reports.
+	// Here every stage seen must be a variant, and some must be seen.
+	variants := map[string]bool{"": true, "as built": true, "glass screen": true, "taller screen": true}
+	seen := 0
 	for _, ev := range events {
-		stages[ev.st.Stage] = true
-	}
-	for _, v := range []string{"as built", "glass screen", "taller screen"} {
-		if !stages[v] {
-			t.Errorf("no progress for variant %q: %v", v, stages)
+		if !variants[ev.st.Stage] {
+			t.Errorf("progress for a stage %q that is not a variant", ev.st.Stage)
 		}
+		if ev.st.Stage != "" {
+			seen++
+		}
+	}
+	if seen == 0 {
+		t.Error("no progress from any variant")
 	}
 	req, _ := http.NewRequest("GET", c.base+"/api/jobs/"+st.ID+"/result", nil)
 	resp, err := http.DefaultClient.Do(req)
