@@ -418,7 +418,7 @@ limits are in [`docs/DESIGN.md`](docs/DESIGN.md#the-local-server).
 
 ## Engineering notes
 
-There are 146 Go tests, 5 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
+There are 147 Go tests, 5 fuzz targets and 13 benchmarks, and 28 tests for the page. The physics tests compare against closed
 forms where one exists: the inverse square law in free field, a ground reflection against its
 analytic image, two parallel walls up to the fifth bounce, and reciprocity when source and
 listener swap places. Every reported path is checked to obey the law of reflection and to be as
