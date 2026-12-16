@@ -474,6 +474,15 @@ func cmdGrid(ctx context.Context, args []string, out, errOut io.Writer) error {
 		return err
 	}
 	b := m.Bounds
+	if b.IsEmpty() {
+		// Nothing to take the extent from but the points themselves.
+		for _, p := range append(slices.Clone(s.Sources), s.Listeners...) {
+			b = b.Extend(p.Position)
+		}
+		if *margin == 0 {
+			fmt.Fprintln(errOut, "grid: the scene has no surfaces, so the grid covers only its sources and listeners; -margin widens it")
+		}
+	}
 	g := sim.Grid{
 		Min:    [2]float64{b.Min.X - *margin, b.Min.Y - *margin},
 		Max:    [2]float64{b.Max.X + *margin, b.Max.Y + *margin},

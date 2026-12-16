@@ -17,6 +17,7 @@ import (
 
 	"github.com/not0aag/echo-lab/band"
 	"github.com/not0aag/echo-lab/dsp"
+	"github.com/not0aag/echo-lab/geom"
 	"github.com/not0aag/echo-lab/internal/server"
 	"github.com/not0aag/echo-lab/scene"
 	"github.com/not0aag/echo-lab/web"
@@ -309,5 +310,24 @@ func TestUsageGoesToStderr(t *testing.T) {
 		if out.Len() != 0 || errOut.Len() == 0 {
 			t.Errorf("%q: %d bytes on stdout and %d on stderr; the usage belongs on stderr", args, out.Len(), errOut.Len())
 		}
+	}
+}
+
+func TestGridOfAnEmptyScene(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "empty.echo.json")
+	s := &scene.Scene{
+		Sources:   []scene.Point{{ID: "s", Position: geom.V(0, 0, 1.5)}},
+		Listeners: []scene.Point{{ID: "l", Position: geom.V(5, 0, 1.5)}},
+	}
+	var buf bytes.Buffer
+	if err := scene.Encode(&buf, s); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := cli(t, "grid", path, "-margin", "10", "-out", filepath.Join(dir, "g.json")); code != 0 {
+		t.Errorf("exit %d: %s", code, out)
 	}
 }
