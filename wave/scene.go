@@ -134,6 +134,13 @@ func slice(poly []geom.Vec3, h float64) ([][2][2]float64, error) {
 			// An edge lying in the plane: both ends count.
 			pts = append(pts, [2]float64{a.X, a.Y}, [2]float64{b.X, b.Y})
 		case da == 0:
+			// A corner that only touches the plane, with the edges on
+			// either side of it on the same side of the plane, is not
+			// where the cut starts or ends; counting it once would pair
+			// the rest of the crossings up wrongly.
+			if dp := poly[(k+len(poly)-1)%len(poly)].Z - h; dp != 0 && (dp < 0) == (db < 0) {
+				continue
+			}
 			pts = append(pts, [2]float64{a.X, a.Y})
 		case (da < 0) != (db < 0) && db != 0:
 			t := da / (da - db)

@@ -94,4 +94,14 @@ func TestSlice(t *testing.T) {
 	if _, err := slice(tri[:2], 1); err == nil {
 		t.Error("a two-corner wall was accepted")
 	}
+	// A wall whose top dips to a point that just touches the cut. The cut
+	// is still the wall's whole width.
+	notched := []geom.Vec3{geom.V(0, 0, 0), geom.V(10, 0, 0), geom.V(10, 0, 4), geom.V(5, 0, 1.5), geom.V(0, 0, 4)}
+	segs, err = slice(notched, 1.5)
+	if err != nil || len(segs) != 1 {
+		t.Fatalf("notched wall: %v %v", segs, err)
+	}
+	if a, b := segs[0][0], segs[0][1]; min(a[0], b[0]) != 0 || max(a[0], b[0]) != 10 {
+		t.Errorf("notched wall cut from %v to %v, want x from 0 to 10", a, b)
+	}
 }
