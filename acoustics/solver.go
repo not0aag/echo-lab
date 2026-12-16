@@ -154,6 +154,11 @@ type Solver struct {
 	sphere []geom.Vec3 // unit directions for guided search
 	// edgesOf lists each object's diffracting edges, solidsOf its solids.
 	edgesOf, solidsOf map[string][]int
+	// edgeLen and edgeDir are each edge's length and unit direction A→B.
+	// The diffraction search reads them for every pair of edges at every
+	// listener, so they are worked out once here.
+	edgeLen []float64
+	edgeDir []geom.Vec3
 }
 
 // ErrNoModel is returned when NewSolver is given nil.
@@ -188,8 +193,13 @@ func NewSolver(m *scene.Model, opt Options) (*Solver, error) {
 		s.sphere = fibonacciSphere(opt.Rays)
 	}
 	s.edgesOf = make(map[string][]int)
+	s.edgeLen = make([]float64, len(m.Edges))
+	s.edgeDir = make([]geom.Vec3, len(m.Edges))
 	for i, e := range m.Edges {
 		s.edgesOf[e.Object] = append(s.edgesOf[e.Object], i)
+		d := e.B.Sub(e.A)
+		s.edgeLen[i] = d.Len()
+		s.edgeDir[i] = d.Scale(1 / s.edgeLen[i])
 	}
 	s.solidsOf = make(map[string][]int)
 	for i, sol := range m.Solids {

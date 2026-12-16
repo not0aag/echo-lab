@@ -67,7 +67,7 @@ func TestEdgePointObeysKellersLaw(t *testing.T) {
 	for range 1000 {
 		x, y, a, b := rnd(), rnd(), rnd(), rnd()
 		u, _ := b.Sub(a).Unit()
-		p := a.Add(u.Scale(edgePoint(x, y, a, b)))
+		p := a.Add(u.Scale(edgePoint(x, y, a, u)))
 		if res := kellerResidual(x, p, y, a, b); res > 1e-9 {
 			t.Fatalf("residual %g", res)
 		}

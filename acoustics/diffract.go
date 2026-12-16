@@ -55,13 +55,11 @@ func isoDz(z, lambda, e, c2 float64) float64 {
 	return min(10*math.Log10(arg), limit)
 }
 
-// edgePoint returns the distance along edge a→b of the point that makes
-// x→P→y shortest, found by unfolding y round the edge's line into the
-// plane of x. It is not clamped to the edge.
-func edgePoint(x, y, a, b geom.Vec3) float64 {
-	e := b.Sub(a)
-	l := e.Len()
-	u := e.Scale(1 / l)
+// edgePoint returns the distance along the edge that starts at a and runs
+// in unit direction u of the point that makes x→P→y shortest, found by
+// unfolding y round the edge's line into the plane of x. It is not
+// clamped to the edge.
+func edgePoint(x, y, a, u geom.Vec3) float64 {
 	tx, ty := x.Sub(a).Dot(u), y.Sub(a).Dot(u)
 	rx := x.Sub(a).Sub(u.Scale(tx)).Len()
 	ry := y.Sub(a).Sub(u.Scale(ty)).Len()
@@ -78,16 +76,15 @@ func edgePoint(x, y, a, b geom.Vec3) float64 {
 // neighbouring edge instead. Two sweeps of the one-edge closed form give a
 // start, then Newton's method finishes in a few steps.
 func (s *Solver) twoEdgePoints(src, rcv geom.Vec3, i, j int, ts []float64, pts []geom.Vec3) bool {
-	e1, e2 := &s.model.Edges[i], &s.model.Edges[j]
-	l1, l2 := e1.A.Dist(e1.B), e2.A.Dist(e2.B)
-	u1, u2 := e1.B.Sub(e1.A).Scale(1/l1), e2.B.Sub(e2.A).Scale(1/l2)
-	t1, t2 := l1/2, l2/2
-	at := func() (geom.Vec3, geom.Vec3) { return e1.A.Add(u1.Scale(t1)), e2.A.Add(u2.Scale(t2)) }
+	a1, a2 := s.model.Edges[i].A, s.model.Edges[j].A
+	u1, u2 := s.edgeDir[i], s.edgeDir[j]
+	t1, t2 := s.edgeLen[i]/2, s.edgeLen[j]/2
+	at := func() (geom.Vec3, geom.Vec3) { return a1.Add(u1.Scale(t1)), a2.Add(u2.Scale(t2)) }
 	for range 2 {
 		_, p2 := at()
-		t1 = edgePoint(src, p2, e1.A, e1.B)
+		t1 = edgePoint(src, p2, a1, u1)
 		p1, _ := at()
-		t2 = edgePoint(p1, rcv, e2.A, e2.B)
+		t2 = edgePoint(p1, rcv, a2, u2)
 	}
 	for range 50 {
 		p1, p2 := at()
@@ -125,8 +122,8 @@ func (s *Solver) grazing(src, rcv geom.Vec3, d float64) band.Values {
 	reach := s.c / band.Centers[0] / isoC2 * 2
 	for i := range s.model.Edges {
 		e := &s.model.Edges[i]
-		l := e.A.Dist(e.B)
-		t := edgePoint(src, rcv, e.A, e.B)
+		l := s.edgeLen[i]
+		t := edgePoint(src, rcv, e.A, s.edgeDir[i])
 		if t < edgeMargin || t > l-edgeMargin {
 			continue
 		}
@@ -181,9 +178,13 @@ func (s *Solver) diffracted(src, rcv geom.Vec3) []Path {
 		return nil
 	}
 	d := src.Dist(rcv)
+	// Every diffracted path spreads over the direct distance (see the
+	// package comment), so the spreading and air loss are the same for
+	// all of them.
+	g := s.spread(d)
 	var out []Path
 	for _, i := range edges {
-		if p, ok := s.overEdges(src, rcv, d, []int{i}); ok {
+		if p, ok := s.overEdges(src, rcv, d, g, []int{i}); ok {
 			out = append(out, p)
 		}
 	}
@@ -194,7 +195,7 @@ func (s *Solver) diffracted(src, rcv geom.Vec3) []Path {
 				if i == j || (ei.Thin && ei.Object == ej.Object) {
 					continue
 				}
-				if p, ok := s.overEdges(src, rcv, d, []int{i, j}); ok {
+				if p, ok := s.overEdges(src, rcv, d, g, []int{i, j}); ok {
 					out = append(out, p)
 				}
 			}
@@ -204,27 +205,21 @@ func (s *Solver) diffracted(src, rcv geom.Vec3) []Path {
 }
 
 // overEdges builds the path from src over the given edges, in order, to
-// rcv. d is the straight-line distance.
-func (s *Solver) overEdges(src, rcv geom.Vec3, d float64, idx []int) (Path, bool) {
+// rcv. d is the straight-line distance and g is s.spread(d).
+func (s *Solver) overEdges(src, rcv geom.Vec3, d float64, g band.Values, idx []int) (Path, bool) {
 	var ptsBuf [4]geom.Vec3
 	var tsBuf [2]float64
 	pts, ts := ptsBuf[:len(idx)+2], tsBuf[:len(idx)]
 	pts[0], pts[len(pts)-1] = src, rcv
-	for k, i := range idx {
-		e := &s.model.Edges[i]
-		ts[k] = e.A.Dist(e.B) / 2
-		pts[k+1] = e.A.Lerp(e.B, 0.5)
-	}
 	if len(idx) == 1 {
 		e := &s.model.Edges[idx[0]]
-		ts[0] = edgePoint(src, rcv, e.A, e.B)
-		pts[1] = e.A.Lerp(e.B, ts[0]/e.A.Dist(e.B))
+		ts[0] = edgePoint(src, rcv, e.A, s.edgeDir[idx[0]])
+		pts[1] = e.A.Lerp(e.B, ts[0]/s.edgeLen[idx[0]])
 	} else if !s.twoEdgePoints(src, rcv, idx[0], idx[1], ts, pts) {
 		return Path{}, false
 	}
 	for k, i := range idx {
-		e := &s.model.Edges[i]
-		if ts[k] < edgeMargin || ts[k] > e.A.Dist(e.B)-edgeMargin {
+		if ts[k] < edgeMargin || ts[k] > s.edgeLen[i]-edgeMargin {
 			return Path{}, false
 		}
 	}
@@ -235,14 +230,10 @@ func (s *Solver) overEdges(src, rcv geom.Vec3, d float64, idx []int) (Path, bool
 	if length > s.opt.MaxLength {
 		return Path{}, false
 	}
-	for k := 0; k+1 < len(pts); k++ {
-		if s.tree.Occluded(geom.Segment(pts[k], pts[k+1])) {
-			return Path{}, false
-		}
-	}
 	// Two edges of the same building can be joined by a line through its
 	// inside that never crosses a wall. Along a wall or across the roof
-	// is fine; through the middle is not.
+	// is fine; through the middle is not. This test is a few
+	// comparisons, so it runs before the visibility rays.
 	if len(idx) == 2 {
 		mid := pts[1].Lerp(pts[2], 0.5)
 		for _, sol := range s.solidsOf[s.model.Edges[idx[0]].Object] {
@@ -251,12 +242,16 @@ func (s *Solver) overEdges(src, rcv geom.Vec3, d float64, idx []int) (Path, bool
 			}
 		}
 	}
+	for k := 0; k+1 < len(pts); k++ {
+		if s.tree.Occluded(geom.Segment(pts[k], pts[k+1])) {
+			return Path{}, false
+		}
+	}
 	z := length - d
 	e := 0.0
 	if len(idx) == 2 {
 		e = pts[1].Dist(pts[2])
 	}
-	g := s.spread(d)
 	var loss band.Values
 	for b, f := range band.Centers {
 		loss[b] = math.Pow(10, -isoDz(z, s.c/f, e, isoC2)/10)
