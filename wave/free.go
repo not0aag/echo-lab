@@ -1,6 +1,7 @@
 package wave
 
 import (
+	"context"
 	"fmt"
 	"math"
 )
@@ -19,9 +20,12 @@ type Radial struct {
 // is a strip just wide enough for the recording line, closed by an
 // absorbing layer on every side, which behaves like open space as long
 // as the layer reflects little (see TestFreeFieldStrip).
-func FreeField(dx float64, o Options, src func(t float64) float64, rmax float64, steps int) (*Radial, error) {
+func FreeField(ctx context.Context, dx float64, o Options, src func(t float64) float64, rmax float64, steps int) (*Radial, error) {
 	if o.PML == 0 {
 		o.PML = 20
+	}
+	if err := freeFieldFits(dx, rmax, steps); err != nil {
+		return nil, err
 	}
 	k := int(math.Ceil(rmax/dx)) + 2
 	// Open cells between the line and the layer. The layer is weakest at
@@ -29,9 +33,6 @@ func FreeField(dx float64, o Options, src func(t float64) float64, rmax float64,
 	// it is kept a quarter of the line's length away.
 	margin := max(60, k/4)
 	nx, ny := 2*o.PML+2*8+k, 2*o.PML+2*margin+1
-	if nx*steps > 1<<34 {
-		return nil, fmt.Errorf("a free-field run to %g m over %d steps is too big", rmax, steps)
-	}
 	g, err := New[float64](nx, ny, dx, o)
 	if err != nil {
 		return nil, err
@@ -42,6 +43,11 @@ func FreeField(dx float64, o Options, src func(t float64) float64, rmax float64,
 		r.Traces[i] = make([]float64, steps)
 	}
 	for n := range steps {
+		if n%256 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		g.Inject(i0, j0, src(g.Time()))
 		g.Step()
 		for i := range k {
@@ -49,6 +55,19 @@ func FreeField(dx float64, o Options, src func(t float64) float64, rmax float64,
 		}
 	}
 	return r, nil
+}
+
+// maxTrace is the most samples FreeField records: one trace per cell of
+// distance, one sample per step, a gigabyte of float64s.
+const maxTrace = 1 << 27
+
+// freeFieldFits reports whether a free-field run to rmax over steps is
+// small enough to record.
+func freeFieldFits(dx, rmax float64, steps int) error {
+	if n := (math.Ceil(rmax/dx) + 2) * float64(steps); !(n <= maxTrace) {
+		return fmt.Errorf("a free-field run to %g m over %d steps is too big to record", rmax, steps)
+	}
+	return nil
 }
 
 // At is the response at distance d metres after step n+1, interpolated

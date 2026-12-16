@@ -11,6 +11,10 @@ import (
 	"github.com/not0aag/echo-lab/scene"
 )
 
+// MaxSteps is the most time steps a Study runs, about seven minutes of
+// sound at the usual 0.2 m cells.
+const MaxSteps = 1 << 20
+
 // Study sets up a comparison of the ray engine with the wave solver in
 // the plan of a scene.
 type Study struct {
@@ -113,6 +117,9 @@ func (st Study) Run(ctx context.Context, s *scene.Scene, src, rcv [2]float64, z 
 	if !(st.DX > 0) || !(st.Freq > 0) || !(st.Duration > 0) {
 		return nil, errors.New("the study needs a cell size, a frequency and a duration")
 	}
+	if !(st.Margin >= 0 && st.Margin <= geom.MaxCoord) || !(math.Abs(z) <= geom.MaxCoord) {
+		return nil, errors.New("the margin and the slice height must be finite, and the margin not negative")
+	}
 	if st.PML == 0 {
 		st.PML = 20
 	}
@@ -168,7 +175,11 @@ func (st Study) Run(ctx context.Context, s *scene.Scene, src, rcv [2]float64, z 
 	// and listener are.
 	res := &Result{Plan: plan, NX: nx, NY: ny, DX: st.DX, Dt: g.Dt,
 		Source: plan.World(st.DX, si, sj), Listener: plan.World(st.DX, ri, rj)}
-	res.Steps = int(math.Ceil(st.Duration / g.Dt))
+	steps := math.Ceil(st.Duration / g.Dt)
+	if steps > MaxSteps {
+		return nil, fmt.Errorf("%g s is %.0f steps at this cell size; the most is %d", st.Duration, steps, MaxSteps)
+	}
+	res.Steps = int(steps)
 	res.Solid = make([]bool, nx*ny)
 	for j := range ny {
 		for i := range nx {
@@ -187,6 +198,16 @@ func (st Study) Run(ctx context.Context, s *scene.Scene, src, rcv [2]float64, z 
 		} else {
 			res.Reflections = append(res.Reflections, p)
 		}
+	}
+
+	// The rays need a free-field run as long as the longest path. Check
+	// it fits before spending time on the waves.
+	rmax := 0.0
+	for _, p := range res.Reflections {
+		rmax = max(rmax, p.Length)
+	}
+	if err := freeFieldFits(st.DX, rmax+2*st.DX, res.Steps); err != nil {
+		return nil, err
 	}
 
 	// The waves.
@@ -210,11 +231,7 @@ func (st Study) Run(ctx context.Context, s *scene.Scene, src, rcv [2]float64, z 
 
 	// The rays: each reflection path is the free-field response at its
 	// unfolded length, which for a rigid wall is exact in 2D.
-	rmax := 0.0
-	for _, p := range res.Reflections {
-		rmax = max(rmax, p.Length)
-	}
-	ff, err := FreeField(st.DX, Options{PML: st.PML, Workers: st.Workers, C: g.C}, pulse, rmax+2*st.DX, res.Steps)
+	ff, err := FreeField(ctx, st.DX, Options{PML: st.PML, Workers: st.Workers, C: g.C}, pulse, rmax+2*st.DX, res.Steps)
 	if err != nil {
 		return nil, err
 	}

@@ -19,7 +19,7 @@ func cmdWaves(ctx context.Context, args []string, out io.Writer) error {
 	f := newFlags("waves", out, true, false)
 	f.StringVar(&f.source, "source", "", "source ID (default: the scene's first)")
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
-	z := f.Float64("z", -1, "height of the slice in metres (default: the listener's height)")
+	z := f.Float64("z", -1, "height of the slice in metres; a negative value means the listener's height")
 	cell := f.Float64("cell", 0.1, "cell size in metres")
 	freq := f.Float64("freq", 0, "peak frequency of the pulse in Hz (default: the most the cell size carries cleanly)")
 	dur := f.Float64("duration", 0, "seconds to simulate (default: long enough for paths of 120 m)")

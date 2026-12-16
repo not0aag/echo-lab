@@ -1,6 +1,7 @@
 package wave
 
 import (
+	"context"
 	"math"
 	"testing"
 )
@@ -299,7 +300,7 @@ func TestOptions(t *testing.T) {
 func TestFreeFieldStrip(t *testing.T) {
 	const dx, rmax, steps = 0.05, 4.0, 300
 	src := Ricker(200, 1.2/200)
-	ff, err := FreeField(dx, Options{}, src, rmax, steps)
+	ff, err := FreeField(context.Background(), dx, Options{}, src, rmax, steps)
 	if err != nil {
 		t.Fatal(err)
 	}

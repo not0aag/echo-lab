@@ -2,7 +2,9 @@ package wave
 
 import (
 	"context"
+	"errors"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/not0aag/echo-lab/geom"
@@ -128,5 +130,35 @@ func TestCornersScatter(t *testing.T) {
 	}
 	if corners < -10 {
 		t.Errorf("canyon: the paths miss only %.1f dB of the energy; the corners should scatter more", corners)
+	}
+}
+
+func TestStudyLimits(t *testing.T) {
+	canyon, err := scene.Load("../examples/canyon.echo.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := Study{DX: 0.5, Freq: 40, Duration: 1e6, MaxOrder: 1}
+	if _, err := st.Run(context.Background(), canyon, [2]float64{-30, 2}, [2]float64{10, 6}, 1.5); err == nil || !strings.Contains(err.Error(), "steps") {
+		t.Errorf("a million seconds: got %v", err)
+	}
+	for _, bad := range []Study{{DX: 0.5, Freq: 40, Duration: 0.1, Margin: math.NaN()}, {DX: 0.5, Freq: 40, Duration: 0.1, Margin: -1}} {
+		if _, err := bad.Run(context.Background(), canyon, [2]float64{-30, 2}, [2]float64{10, 6}, 1.5); err == nil {
+			t.Errorf("margin %g accepted", bad.Margin)
+		}
+	}
+	if _, err := st.Run(context.Background(), canyon, [2]float64{-30, 2}, [2]float64{10, 6}, math.NaN()); err == nil {
+		t.Error("slice height NaN accepted")
+	}
+	if err := freeFieldFits(0.01, 1000, 100000); err == nil {
+		t.Error("a 1 km free-field line over 100,000 steps fits")
+	}
+	if err := freeFieldFits(0.2, 120, 900); err != nil {
+		t.Errorf("the canyon's free-field line: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := FreeField(ctx, 0.2, Options{}, Ricker(40, 0.03), 20, 300); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled free-field run: got %v", err)
 	}
 }
