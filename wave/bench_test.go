@@ -2,6 +2,7 @@ package wave
 
 import (
 	"fmt"
+	"math"
 	"testing"
 )
 
@@ -13,10 +14,21 @@ func benchStep[T Float](b *testing.B, workers int) {
 	for j := 300; j < 700; j++ {
 		g.SetSolid(512, j, true)
 	}
-	g.Inject(200, 200, 1)
+	// A field of ordinary numbers in every cell, so the timing is the
+	// update itself and not the subnormal slowdown.
+	pulse := func(x, y float64) float64 { return math.Sin(0.7*x) * math.Cos(0.9*y) }
 	b.SetBytes(int64(g.NX * g.NY))
 	b.ReportAllocs()
+	// The field restarts every 64 steps. The old version injected one
+	// pulse and ran on, so a faster setting ran more steps, reached the
+	// subnormal stage sooner (see BenchmarkSpreadingPulse) and looked
+	// slower: float32 with 4 workers came out behind 1 worker.
 	for b.Loop() {
+		if g.Steps%64 == 0 {
+			b.StopTimer()
+			g.SetInitial(pulse)
+			b.StartTimer()
+		}
 		g.Step()
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(g.NX*g.NY), "ns/cell")
