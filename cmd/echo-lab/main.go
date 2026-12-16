@@ -376,17 +376,8 @@ func impulse(ctx context.Context, f *flags, rate int, out io.Writer) (*ir.Respon
 	return ir.Synthesize(paths, o)
 }
 
-func writeAudio(path string, a *dsp.Audio, format dsp.SampleFormat) (err error) {
-	fh, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if cerr := fh.Close(); err == nil {
-			err = cerr
-		}
-	}()
-	return dsp.WriteWAV(fh, a, format)
+func writeAudio(path string, a *dsp.Audio, format dsp.SampleFormat) error {
+	return writeFile(path, func(w io.Writer) error { return dsp.WriteWAV(w, a, format) })
 }
 
 func cmdImpulse(ctx context.Context, args []string, out io.Writer) error {
@@ -495,17 +486,8 @@ func cmdGrid(ctx context.Context, args []string, out io.Writer) error {
 }
 
 // writeFieldJSON stores levels in dB with null where nothing arrives.
-func writeFieldJSON(path string, fl *sim.Field, src scene.Point) (err error) {
-	fh, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if cerr := fh.Close(); err == nil {
-			err = cerr
-		}
-	}()
-	return json.NewEncoder(fh).Encode(report.Grid(fl, src.ID))
+func writeFieldJSON(path string, fl *sim.Field, src scene.Point) error {
+	return writeFile(path, func(w io.Writer) error { return json.NewEncoder(w).Encode(report.Grid(fl, src.ID)) })
 }
 
 func cmdSignal(_ context.Context, args []string, out io.Writer) error {

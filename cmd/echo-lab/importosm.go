@@ -118,15 +118,7 @@ func cmdImportOSM(_ context.Context, args []string, out io.Writer) error {
 		}
 		fmt.Fprintf(out, "%d warnings from the scene compiler; run echo-lab validate to see them\n", len(diags))
 	}
-	fh, err := os.Create(*dst)
-	if err != nil {
-		return err
-	}
-	if err := scene.Encode(fh, s); err != nil {
-		fh.Close()
-		return err
-	}
-	if err := fh.Close(); err != nil {
+	if err := writeFile(*dst, func(w io.Writer) error { return scene.Encode(w, s) }); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "wrote %s: %d buildings (%d of them parts of larger buildings)\n", *dst, st.Buildings, st.Parts)

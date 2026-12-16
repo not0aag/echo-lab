@@ -8,7 +8,6 @@ import (
 	"io"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -123,28 +122,7 @@ func cmpOr(a, b string) string {
 // saveExperiment writes through a temporary file, so a failed write never
 // leaves half an experiment where the old one was.
 func saveExperiment(path string, e *experiment.Experiment) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".echo-experiment-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if err := experiment.Encode(tmp, e); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	// CreateTemp makes the file private; give it the mode a new file
-	// would have, or keep the old file's.
-	mode := os.FileMode(0o644)
-	if st, err := os.Stat(path); err == nil {
-		mode = st.Mode().Perm()
-	}
-	if err := os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return writeFile(path, func(w io.Writer) error { return experiment.Encode(w, e) })
 }
 
 func cmdExperimentRun(ctx context.Context, args []string, out io.Writer) error {

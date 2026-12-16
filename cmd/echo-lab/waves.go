@@ -7,7 +7,6 @@ import (
 	"image/gif"
 	"io"
 	"math"
-	"os"
 	"strconv"
 	"time"
 
@@ -91,39 +90,23 @@ func cmdWaves(ctx context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func writeTraces(path string, r *wave.Result) (err error) {
-	fh, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if cerr := fh.Close(); err == nil {
-			err = cerr
+func writeTraces(path string, r *wave.Result) error {
+	return writeFile(path, func(fh io.Writer) error {
+		w := csv.NewWriter(fh)
+		_ = w.Write([]string{"time_s", "wave", "rays"})
+		ff := func(v float64) string { return strconv.FormatFloat(v, 'g', 7, 64) }
+		for n := range r.Wave {
+			_ = w.Write([]string{ff(float64(n+1) * r.Dt), ff(r.Wave[n]), ff(r.Rays[n])})
 		}
-	}()
-	w := csv.NewWriter(fh)
-	_ = w.Write([]string{"time_s", "wave", "rays"})
-	ff := func(v float64) string { return strconv.FormatFloat(v, 'g', 7, 64) }
-	for n := range r.Wave {
-		_ = w.Write([]string{ff(float64(n+1) * r.Dt), ff(r.Wave[n]), ff(r.Rays[n])})
-	}
-	w.Flush()
-	return w.Error()
+		w.Flush()
+		return w.Error()
+	})
 }
 
-func writeWaveGIF(path string, r *wave.Result, rec *wavegif.Recorder) (err error) {
+func writeWaveGIF(path string, r *wave.Result, rec *wavegif.Recorder) error {
 	scale := wavegif.Scale(r)
 	if scale == 0 || rec.Frames() == 0 {
 		return fmt.Errorf("no sound reached the listener, so there is nothing to scale the pictures by")
 	}
-	fh, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if cerr := fh.Close(); err == nil {
-			err = cerr
-		}
-	}()
-	return gif.EncodeAll(fh, rec.GIF(r, scale, 6))
+	return writeFile(path, func(w io.Writer) error { return gif.EncodeAll(w, rec.GIF(r, scale, 6)) })
 }
