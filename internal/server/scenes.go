@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -265,7 +266,15 @@ func (s *Server) trace(w http.ResponseWriter, r *http.Request, st *stored, req s
 		fail(w, http.StatusInternalServerError, "internal", "%v", err)
 		return nil, false
 	}
-	return sv.Paths(sv.Candidates(src.Position), rcv), true
+	cands, err := sv.CandidatesContext(r.Context(), src.Position)
+	switch {
+	case errors.Is(err, acoustics.ErrTooManySequences):
+		fail(w, http.StatusBadRequest, "too_many_sequences", "%v", err)
+		return nil, false
+	case err != nil:
+		return nil, false // the client went away
+	}
+	return sv.Paths(cands, rcv), true
 }
 
 type pathsRequest struct {

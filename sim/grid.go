@@ -26,11 +26,16 @@ type Grid struct {
 // MaxCells caps a grid so a typo in Step cannot ask for a billion cells.
 const MaxCells = 4 << 20
 
-// Dims is the number of columns and rows.
+// Dims is the number of columns and rows. It is only meaningful for a
+// grid that passes Validate.
 func (g Grid) Dims() (nx, ny int) {
-	nx = int(math.Floor((g.Max[0]-g.Min[0])/g.Step+1e-9)) + 1
-	ny = int(math.Floor((g.Max[1]-g.Min[1])/g.Step+1e-9)) + 1
-	return nx, ny
+	fx, fy := g.counts()
+	return int(fx), int(fy)
+}
+
+// counts is Dims in float64, which cannot overflow on a huge span.
+func (g Grid) counts() (nx, ny float64) {
+	return math.Floor((g.Max[0]-g.Min[0])/g.Step+1e-9) + 1, math.Floor((g.Max[1]-g.Min[1])/g.Step+1e-9) + 1
 }
 
 // Validate checks the grid is a sensible size.
@@ -43,8 +48,15 @@ func (g Grid) Validate() error {
 	if !(g.Step > 0) || g.Max[0] < g.Min[0] || g.Max[1] < g.Min[1] {
 		return fmt.Errorf("sim: grid from %v to %v with step %v", g.Min, g.Max, g.Step)
 	}
-	if nx, ny := g.Dims(); float64(nx)*float64(ny) > MaxCells {
-		return fmt.Errorf("sim: %d×%d cells is over the %d limit", nx, ny, MaxCells)
+	for _, v := range []float64{g.Min[0], g.Min[1], g.Max[0], g.Max[1], g.Height} {
+		if math.Abs(v) > geom.MaxCoord {
+			return fmt.Errorf("sim: grid coordinate %v is more than %v m from the origin", v, geom.MaxCoord)
+		}
+	}
+	// Counted in float64: converted to int first, a span of 1e300 would
+	// wrap to a negative count and slip under the limit.
+	if nx, ny := g.counts(); nx*ny > MaxCells {
+		return fmt.Errorf("sim: %.0f×%.0f cells is over the %d limit", nx, ny, MaxCells)
 	}
 	return nil
 }
@@ -82,7 +94,8 @@ type Field struct {
 func (f *Field) At(i, j int) Cell { return f.Cells[j*f.NX+i] }
 
 // Progress, if not nil, is called from the worker goroutines with the
-// number of rows finished so far. It must be safe for concurrent use.
+// number of rows finished so far, one call at a time and in increasing
+// order. It should return quickly: the workers wait for it.
 type Progress func(done, total int)
 
 // Run computes every cell for one source. It splits the work by rows over
@@ -98,7 +111,10 @@ func Run(ctx context.Context, s *acoustics.Solver, src geom.Vec3, g Grid, worker
 	}
 	nx, ny := g.Dims()
 	f := &Field{Grid: g, NX: nx, NY: ny, Cells: make([]Cell, nx*ny)}
-	cand := s.Candidates(src)
+	cand, err := s.CandidatesContext(ctx, src)
+	if err != nil {
+		return nil, err
+	}
 
 	rows := make(chan int)
 	var (
@@ -113,16 +129,16 @@ func Run(ctx context.Context, s *acoustics.Solver, src geom.Vec3, g Grid, worker
 					f.Cells[j*nx+i] = cell(s.Paths(cand, g.At(i, j)))
 				}
 				if progress != nil {
+					// Called under the lock so the counts arrive in order
+					// and a progress bar never steps back.
 					mu.Lock()
 					done++
-					d := done
+					progress(done, ny)
 					mu.Unlock()
-					progress(d, ny)
 				}
 			}
 		})
 	}
-	var err error
 feed:
 	for j := range ny {
 		select {

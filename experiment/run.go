@@ -146,7 +146,10 @@ func simulate(ctx context.Context, e *Experiment, v Variant, opts acoustics.Opti
 			o.Listeners = append(o.Listeners, p)
 		}
 	}
-	cands := sv.Candidates(o.Source.Position)
+	cands, err := sv.CandidatesContext(ctx, o.Source.Position)
+	if err != nil {
+		return nil, err
+	}
 	for _, l := range o.Listeners {
 		if err := ctx.Err(); err != nil {
 			return nil, err

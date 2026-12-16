@@ -177,7 +177,11 @@ func (st Study) Run(ctx context.Context, s *scene.Scene, src, rcv [2]float64, z 
 	}
 	a := geom.V(res.Source[0], res.Source[1], Mid)
 	b := geom.V(res.Listener[0], res.Listener[1], Mid)
-	for _, p := range solver.Paths(solver.Candidates(a), b) {
+	cands, err := solver.CandidatesContext(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range solver.Paths(cands, b) {
 		if p.Diffractions() > 0 {
 			res.Diffracted = append(res.Diffracted, p)
 		} else {

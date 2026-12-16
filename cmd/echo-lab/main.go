@@ -296,7 +296,7 @@ func cmdInspect(_ context.Context, args []string, out io.Writer) error {
 	return w.Flush()
 }
 
-func cmdPaths(_ context.Context, args []string, out io.Writer) error {
+func cmdPaths(ctx context.Context, args []string, out io.Writer) error {
 	f := newFlags("paths", out, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	asJSON := f.Bool("json", false, "print JSON instead of a table")
@@ -311,7 +311,11 @@ func cmdPaths(_ context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	paths := sv.Paths(sv.Candidates(src.Position), rcv.Position)
+	cands, err := sv.CandidatesContext(ctx, src.Position)
+	if err != nil {
+		return err
+	}
+	paths := sv.Paths(cands, rcv.Position)
 	if *asJSON {
 		return writePathsJSON(out, m, paths)
 	}
@@ -350,7 +354,7 @@ func setup(f *flags, s *scene.Scene, m *scene.Model) (*acoustics.Solver, scene.P
 	return sv, src, rcv, err
 }
 
-func impulse(f *flags, rate int, out io.Writer) (*ir.Response, error) {
+func impulse(ctx context.Context, f *flags, rate int, out io.Writer) (*ir.Response, error) {
 	s, m, err := load(f.scenePath, out)
 	if err != nil {
 		return nil, err
@@ -359,7 +363,11 @@ func impulse(f *flags, rate int, out io.Writer) (*ir.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	paths := sv.Paths(sv.Candidates(src.Position), rcv.Position)
+	cands, err := sv.CandidatesContext(ctx, src.Position)
+	if err != nil {
+		return nil, err
+	}
+	paths := sv.Paths(cands, rcv.Position)
 	if len(paths) == 0 {
 		return nil, fmt.Errorf("no sound reaches %s from %s with these settings", rcv.ID, src.ID)
 	}
@@ -381,7 +389,7 @@ func writeAudio(path string, a *dsp.Audio, format dsp.SampleFormat) (err error) 
 	return dsp.WriteWAV(fh, a, format)
 }
 
-func cmdImpulse(_ context.Context, args []string, out io.Writer) error {
+func cmdImpulse(ctx context.Context, args []string, out io.Writer) error {
 	f := newFlags("impulse", out, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	dst := f.String("out", "", "WAV file to write (required)")
@@ -393,7 +401,7 @@ func cmdImpulse(_ context.Context, args []string, out io.Writer) error {
 		fmt.Fprintln(out, "impulse: -out is required")
 		return errUsage
 	}
-	r, err := impulse(f, *rate, out)
+	r, err := impulse(ctx, f, *rate, out)
 	if err != nil {
 		return err
 	}
@@ -405,7 +413,7 @@ func cmdImpulse(_ context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdRender(_ context.Context, args []string, out io.Writer) error {
+func cmdRender(ctx context.Context, args []string, out io.Writer) error {
 	f := newFlags("render", out, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	in := f.String("in", "", "dry WAV recording (required)")
@@ -426,7 +434,7 @@ func cmdRender(_ context.Context, args []string, out io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", *in, err)
 	}
-	r, err := impulse(f, dry.Rate, out)
+	r, err := impulse(ctx, f, dry.Rate, out)
 	if err != nil {
 		return err
 	}

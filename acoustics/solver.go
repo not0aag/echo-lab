@@ -13,6 +13,7 @@ package acoustics
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"math"
@@ -98,8 +99,8 @@ func (o Options) Validate() error {
 		return fmt.Errorf("min distance %v is outside 0 to 10 m", o.MinDistance)
 	case o.Search != Guided && o.Search != Exhaustive:
 		return fmt.Errorf("unknown search %v", o.Search)
-	case o.Search == Guided && o.Rays < 1:
-		return fmt.Errorf("guided search needs at least one ray, got %d", o.Rays)
+	case o.Search == Guided && (o.Rays < 1 || o.Rays > MaxRays):
+		return fmt.Errorf("guided search takes 1 to %d rays, got %d", MaxRays, o.Rays)
 	case o.MaxDiffraction < 0 || o.MaxDiffraction > 2:
 		return fmt.Errorf("max diffraction %d is outside 0 to 2", o.MaxDiffraction)
 	}
@@ -228,19 +229,55 @@ type Candidates struct {
 // Len is the number of sequences, not counting the direct path.
 func (c *Candidates) Len() int { return len(c.seqs) }
 
-// Candidates finds the reflection sequences to try from src.
+// MaxRays caps the guided search. Each ray costs 24 bytes of directions
+// before it is traced, and a few million already find every path in the
+// example scenes.
+const MaxRays = 10_000_000
+
+// MaxSequences is the most reflection sequences CandidatesContext will
+// collect. An exhaustive search grows as the number of surfaces to the
+// power of the order, and on a city block at order 6 or more it would run
+// out of memory before it finished. The cap is about 16.8 million, near a
+// gigabyte of sequences; the wave comparison's order-8 search of the
+// example canyon, the largest in the tests, needs 7 million.
+const MaxSequences = 16 << 20
+
+// ErrTooManySequences is returned by CandidatesContext when the search
+// would collect more than MaxSequences sequences.
+var ErrTooManySequences = fmt.Errorf("acoustics: more than %d reflection sequences; lower the order or use the guided search", MaxSequences)
+
+// Candidates finds the reflection sequences to try from src. It cannot be
+// stopped and has no size limit; CandidatesContext has both.
 func (s *Solver) Candidates(src geom.Vec3) *Candidates {
+	c, _ := s.candidates(context.Background(), src, math.MaxInt)
+	return c
+}
+
+// CandidatesContext is Candidates that returns ctx's error when ctx is
+// cancelled and ErrTooManySequences when the search grows too large.
+func (s *Solver) CandidatesContext(ctx context.Context, src geom.Vec3) (*Candidates, error) {
+	return s.candidates(ctx, src, MaxSequences)
+}
+
+func (s *Solver) candidates(ctx context.Context, src geom.Vec3, limit int) (*Candidates, error) {
 	c := &Candidates{source: src}
-	if s.opt.MaxOrder == 0 || len(s.model.Surfaces) == 0 {
-		return c
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
+	if s.opt.MaxOrder == 0 || len(s.model.Surfaces) == 0 {
+		return c, nil
+	}
+	var err error
 	switch s.opt.Search {
 	case Exhaustive:
-		c.seqs = s.exhaustive(src)
+		c.seqs, err = s.exhaustive(ctx, src, limit)
 	default:
-		c.seqs = s.guided(src)
+		c.seqs, err = s.guided(ctx, src, limit)
 	}
-	return c
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // Paths returns every valid path from the candidates' source to rcv,
@@ -389,12 +426,16 @@ func (s *Solver) onSurface(sf *scene.Surface, p geom.Vec3) bool {
 // unfolded path from I_k through P is at least |I_k − P| long, so a
 // surface whose box is farther than MaxLength from the image can be
 // skipped together with everything after it.
-func (s *Solver) exhaustive(src geom.Vec3) [][]int32 {
+func (s *Solver) exhaustive(ctx context.Context, src geom.Vec3, limit int) ([][]int32, error) {
 	var out [][]int32
+	var err error
 	seq := make([]int32, 0, s.opt.MaxOrder)
 	var walk func(img geom.Vec3, prev int32)
 	walk = func(img geom.Vec3, prev int32) {
 		for i := range s.model.Surfaces {
+			if err != nil {
+				return
+			}
 			if int32(i) == prev {
 				continue
 			}
@@ -405,6 +446,15 @@ func (s *Solver) exhaustive(src geom.Vec3) [][]int32 {
 			if boxDist(s.boxes[i], img) > s.opt.MaxLength {
 				continue
 			}
+			if len(out) >= limit {
+				err = ErrTooManySequences
+				return
+			}
+			if len(out)%4096 == 4095 {
+				if err = ctx.Err(); err != nil {
+					return
+				}
+			}
 			seq = append(seq, int32(i))
 			out = append(out, slices.Clone(seq))
 			if len(seq) < s.opt.MaxOrder {
@@ -414,17 +464,25 @@ func (s *Solver) exhaustive(src geom.Vec3) [][]int32 {
 		}
 	}
 	walk(src, -1)
-	return out
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // guided traces specular rays from src and records every prefix of the
 // surface sequence each one follows.
-func (s *Solver) guided(src geom.Vec3) [][]int32 {
+func (s *Solver) guided(ctx context.Context, src geom.Vec3, limit int) ([][]int32, error) {
 	seen := make(map[string]struct{})
 	var out [][]int32
 	seq := make([]int32, 0, s.opt.MaxOrder)
 	key := make([]byte, 0, 4*s.opt.MaxOrder)
-	for _, d := range s.sphere {
+	for k, d := range s.sphere {
+		if k%1024 == 1023 {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+		}
 		r := geom.Ray{Origin: src, Dir: d, TMin: geom.RayEps, TMax: s.opt.MaxLength}
 		seq, key = seq[:0], key[:0]
 		travelled := 0.0
@@ -449,6 +507,9 @@ func (s *Solver) guided(src geom.Vec3) [][]int32 {
 			seq = append(seq, sf)
 			key = append(key, byte(sf), byte(sf>>8), byte(sf>>16), byte(sf>>24))
 			if _, dup := seen[string(key)]; !dup {
+				if len(out) >= limit {
+					return nil, ErrTooManySequences
+				}
 				seen[string(key)] = struct{}{}
 				out = append(out, slices.Clone(seq))
 			}
@@ -463,7 +524,7 @@ func (s *Solver) guided(src geom.Vec3) [][]int32 {
 		}
 		return slices.Compare(a, b)
 	})
-	return out
+	return out, nil
 }
 
 // fibonacciSphere spreads n unit vectors evenly over the sphere.

@@ -86,6 +86,9 @@ func TestGridValidate(t *testing.T) {
 		{Min: [2]float64{10, 0}, Max: [2]float64{0, 10}, Step: 1},
 		{Max: [2]float64{1e6, 1e6}, Step: 0.1},
 		{Max: [2]float64{10, math.NaN()}, Step: 1},
+		// Converted to int, these counts wrapped negative and passed.
+		{Max: [2]float64{1e300, 0}, Step: 1},
+		{Max: [2]float64{1e5, 0}, Step: 1e-300},
 	}
 	for _, g := range bad {
 		if g.Validate() == nil {

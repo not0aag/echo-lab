@@ -1,6 +1,8 @@
 package acoustics
 
 import (
+	"context"
+	"errors"
 	"math"
 	"slices"
 	"testing"
@@ -348,6 +350,7 @@ func TestOptionsValidate(t *testing.T) {
 		func(o *Options) { o.MaxLength = math.Inf(1) },
 		func(o *Options) { o.MinDistance = 0 },
 		func(o *Options) { o.Rays = 0 },
+		func(o *Options) { o.Rays = MaxRays + 1 },
 		func(o *Options) { o.Search = 7 },
 		func(o *Options) { o.Atmosphere.RelativeHumidity = 0 },
 	}
@@ -360,5 +363,34 @@ func TestOptionsValidate(t *testing.T) {
 	}
 	if _, err := NewSolver(nil, DefaultOptions()); err != ErrNoModel {
 		t.Errorf("nil model: %v", err)
+	}
+}
+
+func TestCandidatesStop(t *testing.T) {
+	m := compile(t,
+		box("north", "brickwork", -40, 8, 30, 20, 18),
+		box("south", "glass", -40, -20, 10, -8, 24),
+		box("end", "concrete", 35, -20, 50, 20, 12))
+	src := geom.V(-20, 0, 1.5)
+	for _, search := range []Search{Guided, Exhaustive} {
+		s := solver(t, m, func(o *Options) { o.Search = search; o.MaxOrder = 3 })
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		if _, err := s.CandidatesContext(ctx, src); !errors.Is(err, context.Canceled) {
+			t.Errorf("%v, cancelled: got %v", search, err)
+		}
+		all, err := s.candidates(context.Background(), src, math.MaxInt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if all.Len() < 2 {
+			t.Fatalf("%v: only %d sequences, too few to test the limit", search, all.Len())
+		}
+		if _, err := s.candidates(context.Background(), src, all.Len()-1); !errors.Is(err, ErrTooManySequences) {
+			t.Errorf("%v, limit one short: got %v", search, err)
+		}
+		if c, err := s.candidates(context.Background(), src, all.Len()); err != nil || c.Len() != all.Len() {
+			t.Errorf("%v, limit exact: %v, %d sequences", search, err, c.Len())
+		}
 	}
 }
