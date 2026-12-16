@@ -37,6 +37,10 @@ const (
 	MaxWAVChannels = 16
 	MaxWAVRate     = 768000
 	MaxWAVBytes    = 1 << 30
+	// MaxWAVSamples caps the decoded samples, all channels together, at a
+	// gigabyte of float64s. It matters for 8 and 16-bit files, which grow
+	// eight and four times when decoded.
+	MaxWAVSamples = 1 << 27
 )
 
 // ErrWAV wraps every reason a WAV file is refused.
@@ -208,7 +212,10 @@ func ReadWAV(r io.Reader) (*Audio, error) {
 			}
 			// A file cut short keeps the whole frames it has.
 			data = data[:len(data)-len(data)%blockAlign]
-			return decode(data, tag, ch, rate, bits), nil
+			if n := len(data) / (bits / 8); n > MaxWAVSamples {
+				return nil, wavErr("%d samples is over the %d limit", n, MaxWAVSamples)
+			}
+			return decode(data, tag, ch, rate, bits)
 		default:
 			if size > MaxWAVBytes {
 				return nil, wavErr("%q chunk of %d bytes", id, size)
@@ -246,7 +253,7 @@ func checkFormat(tag, ch, rate, bits, blockAlign int) error {
 	return nil
 }
 
-func decode(data []byte, tag, ch, rate, bits int) *Audio {
+func decode(data []byte, tag, ch, rate, bits int) (*Audio, error) {
 	le := binary.LittleEndian
 	width := bits / 8
 	frames := len(data) / (width * ch)
@@ -261,8 +268,14 @@ func decode(data []byte, tag, ch, rate, bits int) *Audio {
 			switch {
 			case tag == fmtFloat && bits == 32:
 				v = float64(math.Float32frombits(le.Uint32(p)))
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return nil, wavErr("sample %d of channel %d is %v", i, c+1, v)
+				}
 			case tag == fmtFloat:
 				v = math.Float64frombits(le.Uint64(p))
+				if math.IsNaN(v) || math.IsInf(v, 0) {
+					return nil, wavErr("sample %d of channel %d is %v", i, c+1, v)
+				}
 			case bits == 8:
 				v = (float64(p[0]) - 128) / 128 // 8-bit WAV is unsigned
 			case bits == 16:
@@ -276,5 +289,5 @@ func decode(data []byte, tag, ch, rate, bits int) *Audio {
 			a.Channels[c][i] = v
 		}
 	}
-	return a
+	return a, nil
 }

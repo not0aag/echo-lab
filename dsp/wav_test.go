@@ -134,6 +134,8 @@ func TestReadWAVRefuses(t *testing.T) {
 		"mu-law":      wavBytes(7, 1, 8000, 8, nil, false),
 		"float16":     wavBytes(3, 1, 8000, 16, nil, false),
 		"huge data":   append(good[:len(good)-6], 'd', 'a', 't', 'a', 0xff, 0xff),
+		"NaN float32": wavBytes(3, 1, 8000, 32, binary.LittleEndian.AppendUint32(nil, math.Float32bits(float32(math.NaN()))), false),
+		"Inf float64": wavBytes(3, 1, 8000, 64, binary.LittleEndian.AppendUint64(nil, math.Float64bits(math.Inf(-1))), false),
 	}
 	for name, b := range cases {
 		if _, err := ReadWAV(bytes.NewReader(b)); !errors.Is(err, ErrWAV) {
