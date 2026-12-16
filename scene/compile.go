@@ -139,6 +139,21 @@ func Compile(s *Scene) (*Model, []Diagnostic) {
 	for i := range s.Objects {
 		c.object(&s.Objects[i])
 	}
+	for _, list := range []struct {
+		what   string
+		points []Point
+	}{{"source", s.Sources}, {"listener", s.Listeners}} {
+		seen := map[string]bool{}
+		for _, p := range list.points {
+			switch {
+			case p.ID == "":
+				c.errorf("", "a %s at %v has no id", list.what, p.Position)
+			case seen[p.ID]:
+				c.errorf(p.ID, "duplicate %s id", list.what)
+			}
+			seen[p.ID] = true
+		}
+	}
 	for _, p := range append(append([]Point(nil), s.Sources...), s.Listeners...) {
 		if !p.Position.IsFinite() || outOfRange(p.Position) {
 			c.errorf(p.ID, "position %v is not finite or is outside ±%g m", p.Position, geom.MaxCoord)
@@ -209,6 +224,10 @@ func (c *compiler) ring(o *Object) ([][2]float64, bool) {
 			return nil, false
 		}
 	}
+	if len(o.Footprint) > MaxCorners {
+		c.errorf(o.ID, "footprint has %d points; the most is %d", len(o.Footprint), MaxCorners)
+		return nil, false
+	}
 	r := cleanRing(o.Footprint)
 	if len(r) < 3 {
 		c.errorf(o.ID, "footprint has %d distinct corners after removing duplicates and straight-line points; need 3", len(r))
@@ -229,9 +248,15 @@ func (c *compiler) ring(o *Object) ([][2]float64, bool) {
 	return r, true
 }
 
+// MaxCorners is the most points a footprint may have. Checking that a
+// footprint does not cross itself and cutting its roof into triangles
+// both take time that grows with the square of the corners; the largest
+// building in the Toronto import has a few hundred.
+const MaxCorners = 4096
+
 func (c *compiler) building(o *Object, mat Material) {
-	if !(o.Height > 0) || !finite(o.Base) || o.Height > geom.MaxCoord {
-		c.errorf(o.ID, "height %v must be positive (base %v)", o.Height, o.Base)
+	if !(o.Height > 0) || !inRange(o.Base) || !inRange(o.Base+o.Height) {
+		c.errorf(o.ID, "height %v must be positive, and base %v and top within ±%g m", o.Height, o.Base, geom.MaxCoord)
 		return
 	}
 	r, ok := c.ring(o)
@@ -265,6 +290,10 @@ func (c *compiler) building(o *Object, mat Material) {
 }
 
 func (c *compiler) ground(o *Object, mat Material) {
+	if !inRange(o.Base) {
+		c.errorf(o.ID, "base %v is not finite or is outside ±%g m", o.Base, geom.MaxCoord)
+		return
+	}
 	r, ok := c.ring(o)
 	if !ok {
 		return
@@ -308,10 +337,22 @@ func (c *compiler) wall(o *Object, mat Material) {
 		c.errorf(o.ID, "wall polygon is not planar: a corner is %.3g m off its best-fit plane", dev)
 		return
 	}
+	poly := o.Polygon
+	if dev > 1e-9 {
+		// Close enough to accept, but the surface takes its plane from
+		// its first triangle, and a reflection that lands on another
+		// triangle off that plane would be thrown out. Put the corners
+		// on the best-fit plane. A polygon flat to rounding error is
+		// left as written.
+		poly = make([]geom.Vec3, len(o.Polygon))
+		for i, p := range o.Polygon {
+			poly[i] = p.Sub(pl.N.Scale(pl.Dist(p)))
+		}
+	}
 	// Project to the plane's dominant 2D axes, triangulate there.
 	u, v := planeAxes(pl.N)
-	ring := make([][2]float64, len(o.Polygon))
-	for i, p := range o.Polygon {
+	ring := make([][2]float64, len(poly))
+	for i, p := range poly {
 		ring[i] = [2]float64{p.Dot(u), p.Dot(v)}
 	}
 	ccw := signedArea(ring) >= 0
@@ -329,12 +370,12 @@ func (c *compiler) wall(o *Object, mat Material) {
 		c.errorf(o.ID, "could not triangulate the wall: %v", err)
 		return
 	}
-	n := len(o.Polygon)
+	n := len(poly)
 	at := func(k int) geom.Vec3 { // map back through the reversal
 		if !ccw {
 			k = n - 1 - k
 		}
-		return o.Polygon[k]
+		return poly[k]
 	}
 	tris := make([]geom.Triangle, 0, len(idx))
 	for _, t := range idx {
@@ -347,11 +388,11 @@ func (c *compiler) wall(o *Object, mat Material) {
 	// Labels say which kind of edge it is, so "round barrier top 3-4" reads
 	// as over the wall and "end 2-3" as round one end of it.
 	low, high := math.Inf(1), math.Inf(-1)
-	for _, p := range o.Polygon {
+	for _, p := range poly {
 		low, high = min(low, p.Z), max(high, p.Z)
 	}
-	for i := range o.Polygon {
-		a, b := o.Polygon[i], o.Polygon[(i+1)%n]
+	for i := range poly {
+		a, b := poly[i], poly[(i+1)%n]
 		level := math.Abs(a.Z-b.Z) < 1e-3
 		if level && math.Abs(a.Z-low) < 1e-3 {
 			continue
@@ -417,6 +458,9 @@ func (c *compiler) surface(o *Object, mat Material, label string, tris []geom.Tr
 }
 
 func finite(f float64) bool { return !math.IsNaN(f) && !math.IsInf(f, 0) }
+
+// inRange reports whether f is a coordinate the solver can work with.
+func inRange(f float64) bool { return math.Abs(f) <= geom.MaxCoord }
 
 func outOfRange(p geom.Vec3) bool {
 	return math.Abs(p.X) > geom.MaxCoord || math.Abs(p.Y) > geom.MaxCoord || math.Abs(p.Z) > geom.MaxCoord

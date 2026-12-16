@@ -81,6 +81,12 @@ func TestBadObjectsAreReportedNotDropped(t *testing.T) {
 		{"non-planar wall", Object{ID: "x", Kind: Wall, Material: "concrete",
 			Polygon: []geom.Vec3{geom.V(0, 0, 0), geom.V(1, 0, 0), geom.V(1, 0, 1), geom.V(0, 0.5, 1)}}, "not planar"},
 		{"unknown kind", Object{ID: "x", Kind: "tree", Material: "concrete"}, "unknown kind"},
+		{"base far up", func() Object { o := box("x", 0, 0, 1, 1, 1); o.Base = 2e5; return o }(), "base"},
+		{"top far up", box("x", 0, 0, 1, 1, 1.5e5), "top"},
+		{"ground far down", Object{ID: "x", Kind: Ground, Material: "pavement", Base: math.Inf(-1),
+			Footprint: [][2]float64{{0, 0}, {1, 0}, {0, 1}}}, "base"},
+		{"too many corners", Object{ID: "x", Kind: Building, Material: "concrete", Height: 1,
+			Footprint: circle(MaxCorners + 1)}, "the most is"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -194,5 +200,55 @@ func TestPointInsideBuilding(t *testing.T) {
 	_, diags := Compile(s)
 	if len(diags) != 1 || diags[0].Object != "in" || diags[0].Severity != Warning || !strings.Contains(diags[0].Msg, "block") {
 		t.Errorf("diagnostics %v", diags)
+	}
+}
+
+func circle(n int) [][2]float64 {
+	out := make([][2]float64, n)
+	for i := range out {
+		a := 2 * math.Pi * float64(i) / float64(n)
+		out[i] = [2]float64{10 * math.Cos(a), 10 * math.Sin(a)}
+	}
+	return out
+}
+
+func TestPointIDs(t *testing.T) {
+	at := geom.V(5, 5, 1.5)
+	cases := map[string]Scene{
+		"no id":        {Sources: []Point{{Position: at}}},
+		"two sources":  {Sources: []Point{{ID: "a", Position: at}, {ID: "a", Position: at}}},
+		"two listener": {Listeners: []Point{{ID: "b", Position: at}, {ID: "b", Position: at}}},
+	}
+	for name, s := range cases {
+		_, diags := Compile(&s)
+		if len(diags) != 1 || diags[0].Severity != Error {
+			t.Errorf("%s: diagnostics %v, want one error", name, diags)
+		}
+	}
+	// A source and a listener may share a name; they are picked from
+	// different lists.
+	s := Scene{Sources: []Point{{ID: "a", Position: at}}, Listeners: []Point{{ID: "a", Position: at}}}
+	if _, diags := Compile(&s); len(diags) != 0 {
+		t.Errorf("a source and a listener both called a: %v", diags)
+	}
+}
+
+func TestNearlyFlatWallLiesOnOnePlane(t *testing.T) {
+	// The fourth corner is half a millimetre off the plane of the other
+	// three: accepted, and flattened.
+	w := Object{ID: "w", Kind: Wall, Material: "concrete",
+		Polygon: []geom.Vec3{geom.V(0, 0, 0), geom.V(10, 0, 0), geom.V(10, 0, 4), geom.V(0, 0.0005, 4)}}
+	m, diags := Compile(&Scene{Objects: []Object{w}})
+	if len(diags) != 0 || len(m.Surfaces) != 1 {
+		t.Fatalf("diagnostics %v, %d surfaces", diags, len(m.Surfaces))
+	}
+	s := m.Surfaces[0]
+	for _, ti := range s.Tris {
+		tr := m.Tris[ti]
+		for _, p := range []geom.Vec3{tr.A, tr.B, tr.C} {
+			if d := math.Abs(s.Plane.Dist(p)); d > 1e-9 {
+				t.Errorf("corner %v is %.2g m off the surface's plane", p, d)
+			}
+		}
 	}
 }
