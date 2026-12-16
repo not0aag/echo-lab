@@ -257,11 +257,22 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64) ([]byte, bool
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
+	// Encode first: once the status line is out, a value that cannot be
+	// encoded would leave the client with a success code and no body.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		if _, isErr := v.(apiError); isErr {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		fail(w, http.StatusInternalServerError, "internal", "the result could not be encoded: %v", err)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	_ = enc.Encode(v) // the status line is gone; a broken connection has nowhere to be reported
+	_, _ = w.Write(buf.Bytes()) // a broken connection has nowhere to be reported
 }
 
 // wantJSON checks the request says it sends JSON. Requiring it also means

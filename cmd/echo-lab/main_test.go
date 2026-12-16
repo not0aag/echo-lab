@@ -15,8 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/not0aag/echo-lab/band"
 	"github.com/not0aag/echo-lab/dsp"
 	"github.com/not0aag/echo-lab/internal/server"
+	"github.com/not0aag/echo-lab/scene"
 	"github.com/not0aag/echo-lab/web"
 )
 
@@ -242,5 +244,52 @@ func TestServe(t *testing.T) {
 		if !strings.Contains(log, s) {
 			t.Errorf("output lacks %q:\n%s", s, log)
 		}
+	}
+}
+
+// TestSilentBandInJSON gives every surface a material that absorbs all of
+// the 8 kHz band. Reflections then carry nothing in that band, a level of
+// minus infinity, which JSON cannot hold; it must come out as the floor.
+func TestSilentBandInJSON(t *testing.T) {
+	sc, err := scene.Load(canyon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Materials = map[string]scene.Material{"foam": {Absorption: band.Values{0, 0, 0, 0, 0, 0, 0, 1}, Source: "test"}}
+	for i := range sc.Objects {
+		sc.Objects[i].Material = "foam"
+	}
+	var b bytes.Buffer
+	if err := scene.Encode(&b, sc); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "foam.echo.json")
+	if err := os.WriteFile(path, b.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out := cli(t, "paths", path, "-listener", "cafe", "-json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	var r struct {
+		Paths []struct {
+			Order   int
+			LevelDB []float64 `json:"level_db"`
+		}
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatal(err)
+	}
+	reflected := 0
+	for _, p := range r.Paths {
+		if p.Order > 0 {
+			reflected++
+			if p.LevelDB[7] != band.FloorDB {
+				t.Errorf("8 kHz level of a reflection is %v, want %v", p.LevelDB[7], band.FloorDB)
+			}
+		}
+	}
+	if reflected == 0 {
+		t.Error("no reflections to check")
 	}
 }

@@ -962,3 +962,13 @@ func TestEmptyScene(t *testing.T) {
 	status, body = c.do("POST", "/api/jobs", map[string]any{"kind": "grid", "scene": info.ID, "grid": map[string]any{"step": 1}})
 	want(t, status, body, http.StatusBadRequest, "bad_job")
 }
+
+// TestWriteJSONCannotEncode checks that a value JSON cannot hold gives a
+// 500 with an error body, not a 200 with nothing after it.
+func TestWriteJSONCannotEncode(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSON(rec, http.StatusOK, map[string]float64{"level": math.Inf(-1)})
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"internal"`) {
+		t.Errorf("status %d, body %q", rec.Code, rec.Body.String())
+	}
+}

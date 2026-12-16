@@ -136,7 +136,7 @@ func (p *Path) Diffractions() int { return len(p.Edges) }
 func (p *Path) Level() band.Values {
 	var v band.Values
 	for i, g := range p.Gain {
-		v[i] = 10 * math.Log10(g)
+		v[i] = band.DB(g)
 	}
 	return v
 }

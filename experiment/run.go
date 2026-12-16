@@ -199,7 +199,7 @@ func summarizePaths(id string, paths []acoustics.Path) ListenerResult {
 		return lr
 	}
 	for _, v := range g {
-		lr.LevelDB = append(lr.LevelDB, 10*math.Log10(v))
+		lr.LevelDB = append(lr.LevelDB, band.DB(v))
 	}
 	overall := 10 * math.Log10(g.Mean())
 	ms := first * 1e3

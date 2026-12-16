@@ -74,3 +74,15 @@ func (a Values) Mean() float64 {
 	}
 	return s / N
 }
+
+// FloorDB is the lowest level reported, in dB. A band that no sound
+// reaches, such as one a material absorbs completely, has an energy gain
+// of 0 and a level of minus infinity, which JSON cannot carry; it is
+// reported as FloorDB instead, 300 dB below the reference and far below
+// anything audible.
+const FloorDB = -300.0
+
+// DB converts an energy gain to dB, never below FloorDB.
+func DB(g float64) float64 {
+	return max(10*math.Log10(g), FloorDB)
+}

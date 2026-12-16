@@ -36,7 +36,7 @@ type PathList struct {
 
 // Paths describes paths found in model m.
 func Paths(m *scene.Model, paths []acoustics.Path) PathList {
-	res := PathList{Bands: band.Centers[:], Paths: []Path{}}
+	res := PathList{Bands: slices.Clone(band.Centers[:]), Paths: []Path{}}
 	for _, p := range paths {
 		l := p.Level()
 		jp := Path{Order: p.Order(), DelayMS: p.Delay * 1e3, Length: p.Length, LevelDB: l[:], Points: p.Points, Via: []string{}, Edges: EdgeNames(m, p)}
