@@ -130,3 +130,32 @@ func TestQueriesDoNotAllocate(t *testing.T) {
 		t.Errorf("Occluded allocates %v times per call", n)
 	}
 }
+
+// TestNodeHitMatchesAABB checks the written-out slab test in node.hit
+// against geom.AABB.Hit, including rays that run along a face of the box
+// (0·Inf gives NaN there) and boxes of zero thickness.
+func TestNodeHitMatchesAABB(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	pick := func() float32 { return float32(rng.IntN(5) - 2) }
+	for range 200000 {
+		var n node
+		for a := range 3 {
+			lo, hi := pick(), pick()
+			n.min[a], n.max[a] = min(lo, hi), max(lo, hi)
+		}
+		// Small integer origins and directions with zeros hit the faces
+		// and edges of the box exactly.
+		r := geom.Ray{
+			Origin: geom.V(float64(pick()), float64(pick()), float64(pick())),
+			Dir:    geom.V(float64(pick()), float64(pick()), float64(pick())),
+			TMin:   0,
+			TMax:   float64(rng.IntN(4)),
+		}
+		inv := geom.NewInvDir(r)
+		for _, tMax := range []float64{r.TMax, math.Inf(1), 0.5} {
+			if got, want := n.hit(r, inv, tMax), n.box().Hit(r, inv, tMax); got != want {
+				t.Fatalf("node %v ray %+v tMax %v: hit %v, AABB.Hit %v", n, r, tMax, got, want)
+			}
+		}
+	}
+}

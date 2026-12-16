@@ -153,8 +153,48 @@ func (n *node) box() geom.AABB {
 	}
 }
 
+// hit is geom.AABB.Hit on the node's float32 bounds, written out so the
+// box is never widened into an AABB value first. Traversal calls it more
+// than anything else; the arithmetic and the NaN rule are the same.
 func (n *node) hit(r geom.Ray, inv geom.InvDir, tMax float64) bool {
-	return n.box().Hit(r, inv, tMax)
+	t0, t1 := r.TMin, tMax
+	near, far := n.min[0], n.max[0]
+	if inv.Sign[0] != 0 {
+		near, far = far, near
+	}
+	lo := (float64(near) - r.Origin.X) * inv.Inv.X
+	hi := (float64(far) - r.Origin.X) * inv.Inv.X
+	if lo > t0 {
+		t0 = lo
+	}
+	if hi < t1 {
+		t1 = hi
+	}
+	near, far = n.min[1], n.max[1]
+	if inv.Sign[1] != 0 {
+		near, far = far, near
+	}
+	lo = (float64(near) - r.Origin.Y) * inv.Inv.Y
+	hi = (float64(far) - r.Origin.Y) * inv.Inv.Y
+	if lo > t0 {
+		t0 = lo
+	}
+	if hi < t1 {
+		t1 = hi
+	}
+	near, far = n.min[2], n.max[2]
+	if inv.Sign[2] != 0 {
+		near, far = far, near
+	}
+	lo = (float64(near) - r.Origin.Z) * inv.Inv.Z
+	hi = (float64(far) - r.Origin.Z) * inv.Inv.Z
+	if lo > t0 {
+		t0 = lo
+	}
+	if hi < t1 {
+		t1 = hi
+	}
+	return t0 <= t1
 }
 
 // entry is the ray parameter where r enters the node's box, or +Inf if it
