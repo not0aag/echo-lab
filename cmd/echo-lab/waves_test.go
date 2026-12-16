@@ -58,7 +58,7 @@ func TestWaves(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var buf bytes.Buffer
-	if code := run(ctx, []string{"waves", canyon, "-cell", "0.4"}, &buf, &buf); code != 1 || !strings.Contains(buf.String(), "context canceled") {
+	if code := run(ctx, []string{"waves", canyon, "-cell", "0.4"}, &buf, &buf); code != 130 || !strings.Contains(buf.String(), "interrupted") {
 		t.Errorf("cancelled: exit %d: %s", code, buf.String())
 	}
 }

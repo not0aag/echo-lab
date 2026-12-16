@@ -18,7 +18,7 @@ import (
 	"github.com/not0aag/echo-lab/sim"
 )
 
-func cmdExperiment(ctx context.Context, args []string, out io.Writer) error {
+func cmdExperiment(ctx context.Context, args []string, out, errOut io.Writer) error {
 	subs := []command{
 		{"new", "start an experiment from a scene", cmdExperimentNew},
 		{"run", "run it and save the results in the file", cmdExperimentRun},
@@ -27,14 +27,14 @@ func cmdExperiment(ctx context.Context, args []string, out io.Writer) error {
 	if len(args) > 0 {
 		for _, c := range subs {
 			if c.name == args[0] {
-				return c.run(ctx, args[1:], out)
+				return c.run(ctx, args[1:], out, errOut)
 			}
 		}
 	}
-	fmt.Fprintln(out, "usage: echo-lab experiment new|run|check [flags]")
-	fmt.Fprintln(out)
+	fmt.Fprintln(errOut, "usage: echo-lab experiment new|run|check [flags]")
+	fmt.Fprintln(errOut)
 	for _, c := range subs {
-		fmt.Fprintf(out, "  %-6s %s\n", c.name, c.summary)
+		fmt.Fprintf(errOut, "  %-6s %s\n", c.name, c.summary)
 	}
 	return errUsage
 }
@@ -62,9 +62,9 @@ func oneFile(fs *flag.FlagSet, args []string, what string) (string, error) {
 	return pos[0], nil
 }
 
-func cmdExperimentNew(_ context.Context, args []string, out io.Writer) error {
+func cmdExperimentNew(_ context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("experiment new", flag.ContinueOnError)
-	fs.SetOutput(out)
+	fs.SetOutput(errOut)
 	name := fs.String("name", "", "what the experiment is about")
 	source := fs.String("source", "", "source ID (default: the scene's first)")
 	step := fs.Float64("grid-step", 0, "also map the level on a grid this many metres apart (0: no grid)")
@@ -74,7 +74,7 @@ func cmdExperimentNew(_ context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *dst == "" {
-		fmt.Fprintln(out, "experiment new: -out is required")
+		fmt.Fprintln(errOut, "experiment new: -out is required")
 		return errUsage
 	}
 	s, m, err := load(path, out)
@@ -125,9 +125,9 @@ func saveExperiment(path string, e *experiment.Experiment) error {
 	return writeFile(path, func(w io.Writer) error { return experiment.Encode(w, e) })
 }
 
-func cmdExperimentRun(ctx context.Context, args []string, out io.Writer) error {
+func cmdExperimentRun(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("experiment run", flag.ContinueOnError)
-	fs.SetOutput(out)
+	fs.SetOutput(errOut)
 	dst := fs.String("out", "", "where to write the experiment with results (default: back to the same file)")
 	path, err := oneFile(fs, args, "experiment file")
 	if err != nil {
@@ -167,9 +167,9 @@ func fmtDB(p *float64) string {
 	return fmt.Sprintf("%.1f dB", *p)
 }
 
-func cmdExperimentCheck(ctx context.Context, args []string, out io.Writer) error {
+func cmdExperimentCheck(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("experiment check", flag.ContinueOnError)
-	fs.SetOutput(out)
+	fs.SetOutput(errOut)
 	path, err := oneFile(fs, args, "experiment file")
 	if err != nil {
 		return err
@@ -207,9 +207,9 @@ func engineName(e experiment.Engine) string {
 	return s + " on " + e.Go
 }
 
-func cmdCompare(ctx context.Context, args []string, out io.Writer) error {
+func cmdCompare(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
-	fs.SetOutput(out)
+	fs.SetOutput(errOut)
 	nameA := fs.String("a", "", "first variant (default: the experiment's first)")
 	nameB := fs.String("b", "", "second variant (default: the experiment's second)")
 	asJSON := fs.Bool("json", false, "print JSON instead of text")
@@ -221,7 +221,7 @@ func cmdCompare(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if set := btoi(*listen != "") + btoi(*in != "") + btoi(*prefix != ""); set != 0 && set != 3 {
-		fmt.Fprintln(out, "compare: -listen, -in and -out go together")
+		fmt.Fprintln(errOut, "compare: -listen, -in and -out go together")
 		return errUsage
 	}
 	e, err := experiment.Load(path)

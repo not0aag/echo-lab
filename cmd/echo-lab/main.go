@@ -12,6 +12,8 @@
 //	echo-lab compare   EXPERIMENT       what changed between two variants
 //	echo-lab waves     SCENE            compare the ray paths with a 2D wave simulation
 //	echo-lab import-osm OVERPASS.json -out F   make a scene from OpenStreetMap buildings
+//	echo-lab serve     [-open]          run the local HTTP API and the browser page
+//	echo-lab version                    print the version
 //
 // Run a command with -h for its flags.
 package main
@@ -55,7 +57,7 @@ var errUsage = errors.New("usage")
 
 type command struct {
 	name, summary string
-	run           func(ctx context.Context, args []string, out io.Writer) error
+	run           func(ctx context.Context, args []string, out, errOut io.Writer) error
 }
 
 func commands() []command {
@@ -82,6 +84,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		for _, c := range commands() {
 			fmt.Fprintf(stderr, "  %-11s %s\n", c.name, c.summary)
 		}
+		fmt.Fprintf(stderr, "  %-11s %s\n", "version", "print the version")
 		fmt.Fprintln(stderr, "\nRun echo-lab COMMAND -h for a command's flags.")
 	}
 	if len(args) == 0 {
@@ -100,7 +103,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		if c.name != args[0] {
 			continue
 		}
-		err := c.run(ctx, args[1:], stdout)
+		err := c.run(ctx, args[1:], stdout, stderr)
 		switch {
 		case err == nil:
 			return 0
@@ -108,6 +111,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 			return 0
 		case errors.Is(err, errUsage):
 			return 2
+		case ctx.Err() != nil && errors.Is(err, ctx.Err()):
+			// Interrupted. 130 is what a shell reports for Ctrl-C.
+			fmt.Fprintf(stderr, "echo-lab %s: interrupted\n", c.name)
+			return 130
 		default:
 			fmt.Fprintf(stderr, "echo-lab %s: %v\n", c.name, err)
 			return 1
@@ -238,8 +245,8 @@ func pick(points []scene.Point, id, what string) (scene.Point, error) {
 	return scene.Point{}, fmt.Errorf("no %s %q (have %s)", what, id, strings.Join(ids, ", "))
 }
 
-func cmdValidate(_ context.Context, args []string, out io.Writer) error {
-	f := newFlags("validate", out, true, false)
+func cmdValidate(_ context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("validate", errOut, true, false)
 	if err := f.parse(args); err != nil {
 		return err
 	}
@@ -263,8 +270,8 @@ func cmdValidate(_ context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdInspect(_ context.Context, args []string, out io.Writer) error {
-	f := newFlags("inspect", out, true, false)
+func cmdInspect(_ context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("inspect", errOut, true, false)
 	if err := f.parse(args); err != nil {
 		return err
 	}
@@ -296,8 +303,8 @@ func cmdInspect(_ context.Context, args []string, out io.Writer) error {
 	return w.Flush()
 }
 
-func cmdPaths(ctx context.Context, args []string, out io.Writer) error {
-	f := newFlags("paths", out, true, true)
+func cmdPaths(ctx context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("paths", errOut, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	asJSON := f.Bool("json", false, "print JSON instead of a table")
 	if err := f.parse(args); err != nil {
@@ -380,8 +387,8 @@ func writeAudio(path string, a *dsp.Audio, format dsp.SampleFormat) error {
 	return writeFile(path, func(w io.Writer) error { return dsp.WriteWAV(w, a, format) })
 }
 
-func cmdImpulse(ctx context.Context, args []string, out io.Writer) error {
-	f := newFlags("impulse", out, true, true)
+func cmdImpulse(ctx context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("impulse", errOut, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	dst := f.String("out", "", "WAV file to write (required)")
 	rate := f.Int("rate", 48000, "sample rate in Hz")
@@ -389,7 +396,7 @@ func cmdImpulse(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *dst == "" {
-		fmt.Fprintln(out, "impulse: -out is required")
+		fmt.Fprintln(errOut, "impulse: -out is required")
 		return errUsage
 	}
 	r, err := impulse(ctx, f, *rate, out)
@@ -404,8 +411,8 @@ func cmdImpulse(ctx context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdRender(ctx context.Context, args []string, out io.Writer) error {
-	f := newFlags("render", out, true, true)
+func cmdRender(ctx context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("render", errOut, true, true)
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	in := f.String("in", "", "dry WAV recording (required)")
 	dst := f.String("out", "", "WAV file to write (required)")
@@ -413,7 +420,7 @@ func cmdRender(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *in == "" || *dst == "" {
-		fmt.Fprintln(out, "render: -in and -out are required")
+		fmt.Fprintln(errOut, "render: -in and -out are required")
 		return errUsage
 	}
 	fh, err := os.Open(*in)
@@ -444,8 +451,8 @@ func cmdRender(ctx context.Context, args []string, out io.Writer) error {
 	return nil
 }
 
-func cmdGrid(ctx context.Context, args []string, out io.Writer) error {
-	f := newFlags("grid", out, true, true)
+func cmdGrid(ctx context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("grid", errOut, true, true)
 	dst := f.String("out", "", "JSON file to write (required)")
 	step := f.Float64("step", 2, "grid spacing in metres")
 	height := f.Float64("height", 1.5, "listener height in metres")
@@ -455,7 +462,7 @@ func cmdGrid(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *dst == "" {
-		fmt.Fprintln(out, "grid: -out is required")
+		fmt.Fprintln(errOut, "grid: -out is required")
 		return errUsage
 	}
 	s, m, err := load(f.scenePath, out)
@@ -490,8 +497,8 @@ func writeFieldJSON(path string, fl *sim.Field, src scene.Point) error {
 	return writeFile(path, func(w io.Writer) error { return json.NewEncoder(w).Encode(report.Grid(fl, src.ID)) })
 }
 
-func cmdSignal(_ context.Context, args []string, out io.Writer) error {
-	f := newFlags("signal", out, false, false)
+func cmdSignal(_ context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("signal", errOut, false, false)
 	kind := f.String("kind", "clap", "clap or sweep")
 	dst := f.String("out", "", "WAV file to write (required)")
 	rate := f.Int("rate", 48000, "sample rate in Hz")
@@ -499,7 +506,7 @@ func cmdSignal(_ context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *dst == "" {
-		fmt.Fprintln(out, "signal: -out is required")
+		fmt.Fprintln(errOut, "signal: -out is required")
 		return errUsage
 	}
 	if *rate < 8000 || *rate > 192000 {

@@ -112,7 +112,7 @@ func TestGridCancelled(t *testing.T) {
 	cancel()
 	var out bytes.Buffer
 	code := run(ctx, []string{"grid", canyon, "-step", "0.5", "-out", filepath.Join(t.TempDir(), "g.json")}, &out, &out)
-	if code != 1 || !strings.Contains(out.String(), "context canceled") {
+	if code != 130 || !strings.Contains(out.String(), "interrupted") {
 		t.Errorf("exit %d: %s", code, out.String())
 	}
 }
@@ -291,5 +291,23 @@ func TestSilentBandInJSON(t *testing.T) {
 	}
 	if reflected == 0 {
 		t.Error("no reflections to check")
+	}
+}
+
+func TestUsageGoesToStderr(t *testing.T) {
+	for _, args := range [][]string{
+		{"impulse", canyon},
+		{"paths", canyon, "-order", "x"},
+		{"experiment"},
+		{"serve", "extra"},
+		{},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(context.Background(), args, &out, &errOut); code != 2 {
+			t.Errorf("%q: exit %d, want 2", args, code)
+		}
+		if out.Len() != 0 || errOut.Len() == 0 {
+			t.Errorf("%q: %d bytes on stdout and %d on stderr; the usage belongs on stderr", args, out.Len(), errOut.Len())
+		}
 	}
 }

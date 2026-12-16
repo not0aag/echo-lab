@@ -14,8 +14,8 @@ import (
 	"github.com/not0aag/echo-lab/wave"
 )
 
-func cmdWaves(ctx context.Context, args []string, out io.Writer) error {
-	f := newFlags("waves", out, true, false)
+func cmdWaves(ctx context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("waves", errOut, true, false)
 	f.StringVar(&f.source, "source", "", "source ID (default: the scene's first)")
 	f.StringVar(&f.listener, "listener", "", "listener ID (default: the scene's first)")
 	z := f.Float64("z", -1, "height of the slice in metres; a negative value means the listener's height")

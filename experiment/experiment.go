@@ -150,7 +150,7 @@ func Decode(r io.Reader) (*Experiment, error) {
 	}
 	s, err := scene.Decode(bytes.NewReader(f.Scene))
 	if err != nil {
-		return nil, fmt.Errorf("%w: scene: %v", ErrFormat, err)
+		return nil, fmt.Errorf("%w: scene: %w", ErrFormat, err)
 	}
 	e := &Experiment{Name: f.Name, Notes: f.Notes, Scene: s, Settings: f.Settings, Variants: f.Variants, Results: f.Results}
 	if err := e.Validate(); err != nil {

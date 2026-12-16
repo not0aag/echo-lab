@@ -17,9 +17,9 @@ import (
 	"github.com/not0aag/echo-lab/web"
 )
 
-func cmdServe(ctx context.Context, args []string, out io.Writer) error {
+func cmdServe(ctx context.Context, args []string, out, errOut io.Writer) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(out)
+	fs.SetOutput(errOut)
 	addr := fs.String("addr", "127.0.0.1:8321", "loopback address to listen on")
 	running := fs.Int("jobs", 1, "jobs that compute at once")
 	quiet := fs.Bool("quiet", false, "do not log requests")
@@ -28,7 +28,7 @@ func cmdServe(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if fs.NArg() > 0 {
-		fmt.Fprintf(out, "serve: unexpected argument %q\n", fs.Arg(0))
+		fmt.Fprintf(errOut, "serve: unexpected argument %q\n", fs.Arg(0))
 		return errUsage
 	}
 	if err := server.CheckAddr(*addr); err != nil {

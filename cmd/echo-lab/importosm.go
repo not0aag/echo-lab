@@ -52,8 +52,8 @@ func numbers(s string, lo, hi int) ([]float64, error) {
 	return out, nil
 }
 
-func cmdImportOSM(_ context.Context, args []string, out io.Writer) error {
-	f := newFlags("import-osm", out, true, false)
+func cmdImportOSM(_ context.Context, args []string, out, errOut io.Writer) error {
+	f := newFlags("import-osm", errOut, true, false)
 	dst := f.String("out", "", "scene file to write (required)")
 	box := f.String("box", "", "keep buildings whose centre is in SOUTH,WEST,NORTH,EAST (degrees)")
 	origin := f.String("origin", "", "LAT,LON that becomes (0, 0) (default: the middle of the buildings)")
@@ -69,7 +69,7 @@ func cmdImportOSM(_ context.Context, args []string, out io.Writer) error {
 		return err
 	}
 	if *dst == "" {
-		fmt.Fprintln(out, "import-osm: -out is required")
+		fmt.Fprintln(errOut, "import-osm: -out is required")
 		return errUsage
 	}
 	o := osm.Options{Name: *name, DefaultHeight: *height, Material: *mat, Ground: *ground,
