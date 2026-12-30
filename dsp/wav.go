@@ -43,6 +43,10 @@ const (
 	MaxWAVSamples = 1 << 27
 )
 
+// unknownSize is the data length ffmpeg writes when its output is a pipe
+// and it cannot go back to fill in the real one.
+const unknownSize = math.MaxUint32
+
 // ErrWAV wraps every reason a WAV file is refused.
 var ErrWAV = errors.New("not a WAV file this reader understands")
 
@@ -148,7 +152,8 @@ func quantize16(v float64) int {
 
 // ReadWAV reads 8, 16, 24 or 32-bit integer or 32 or 64-bit float WAV
 // data, including the WAVE_FORMAT_EXTENSIBLE header. Integer samples are
-// scaled so full scale is ±1.
+// scaled so full scale is ±1. A file streamed through a pipe, whose header
+// leaves the length unknown, is read to its end.
 func ReadWAV(r io.Reader) (*Audio, error) {
 	lr := &io.LimitedReader{R: r, N: MaxWAVBytes + 1<<20}
 	le := binary.LittleEndian
@@ -201,7 +206,9 @@ func ReadWAV(r io.Reader) (*Audio, error) {
 			if err := checkFormat(tag, ch, rate, bits, blockAlign); err != nil {
 				return nil, err
 			}
-			if size > MaxWAVBytes {
+			if size == unknownSize {
+				size = MaxWAVBytes + 1 // one more than allowed, to notice too much
+			} else if size > MaxWAVBytes {
 				return nil, wavErr("%d bytes of audio is over the limit", size)
 			}
 			// Read what is there rather than allocating what the header
@@ -209,6 +216,9 @@ func ReadWAV(r io.Reader) (*Audio, error) {
 			data, err := io.ReadAll(io.LimitReader(lr, size))
 			if err != nil {
 				return nil, wavErr("reading data: %v", err)
+			}
+			if len(data) > MaxWAVBytes {
+				return nil, wavErr("more than %d bytes of audio", MaxWAVBytes)
 			}
 			// A file cut short keeps the whole frames it has.
 			data = data[:len(data)-len(data)%blockAlign]

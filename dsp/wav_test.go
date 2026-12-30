@@ -155,6 +155,27 @@ func TestReadWAVKeepsWholeFramesOfATruncatedFile(t *testing.T) {
 	}
 }
 
+// ffmpeg -f wav - cannot seek back to fill in the length, so it leaves the
+// data size at 0xFFFFFFFF.
+func TestReadWAVFromAPipe(t *testing.T) {
+	b := wavBytes(1, 2, 8000, 16, []byte{1, 0, 2, 0, 3, 0, 4, 0}, false)
+	size := b[len(b)-12 : len(b)-8]
+	binary.LittleEndian.PutUint32(size, math.MaxUint32)
+	a, err := ReadWAV(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Frames() != 2 || a.Channels[1][1] != 4.0/32768 {
+		t.Fatalf("%d frames ending in %v, want 2 ending in %v", a.Frames(), a.Channels[1], 4.0/32768)
+	}
+
+	// Any other length over the limit is still refused from the header alone.
+	binary.LittleEndian.PutUint32(size, MaxWAVBytes+1)
+	if _, err := ReadWAV(bytes.NewReader(b)); !errors.Is(err, ErrWAV) {
+		t.Errorf("oversized data chunk: got %v", err)
+	}
+}
+
 func FuzzReadWAV(f *testing.F) {
 	f.Add(wavBytes(1, 2, 44100, 16, []byte{1, 2, 3, 4}, false))
 	f.Add(wavBytes(3, 1, 48000, 32, []byte{0, 0, 128, 63}, true))
